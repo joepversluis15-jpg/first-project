@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PSV Eindhoven Fan Page</title>
+  <meta name="description" content="An unofficial fan page about PSV Eindhoven: history, trophies, stadium and legends.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --red: #e30613;
+      --red-dark: #a8000c;
+      --ink: #141414;
+      --paper: #ffffff;
+      --muted: #5b5b5b;
+      --soft: #f5f3f1;
+      --line: #e4e0dc;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: "Inter", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      line-height: 1.6;
+    }
+    h1, h2, h3 { font-family: "Archivo Black", sans-serif; line-height: 1.1; letter-spacing: -0.01em; }
+    a { color: inherit; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+    /* Nav */
+    nav {
+      position: sticky; top: 0; z-index: 10;
+      background: var(--ink); color: #fff;
+    }
+    nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+    nav .brand { font-family: "Archivo Black", sans-serif; text-decoration: none; }
+    nav .brand span { color: var(--red); }
+    nav ul { display: flex; gap: 20px; list-style: none; font-size: 14px; font-weight: 600; }
+    nav ul a { text-decoration: none; opacity: .85; }
+    nav ul a:hover { opacity: 1; color: var(--red); }
+    @media (max-width: 640px) { nav ul { display: none; } }
+
+    /* Hero with red/white stripes */
+    .hero {
+      background: repeating-linear-gradient(90deg, var(--red) 0 80px, var(--red-dark) 80px 160px);
+      color: #fff;
+      padding: 110px 0 90px;
+    }
+    .hero .tag {
+      display: inline-block; background: #fff; color: var(--red);
+      font-weight: 600; font-size: 13px; padding: 4px 10px; border-radius: 3px;
+      text-transform: uppercase; letter-spacing: .08em;
+    }
+    .hero h1 { font-size: clamp(48px, 10vw, 112px); margin: 18px 0 10px; }
+    .hero p { font-size: clamp(17px, 2.2vw, 21px); max-width: 560px; }
+
+    /* Stats */
+    .stats { background: var(--ink); color: #fff; }
+    .stats .wrap { display: grid; grid-template-columns: repeat(4, 1fr); }
+    .stat { padding: 28px 16px; border-right: 1px solid #2c2c2c; }
+    .stat:last-child { border-right: 0; }
+    .stat b { display: block; font-family: "Archivo Black", sans-serif; font-size: 38px; color: var(--red); }
+    .stat span { font-size: 14px; opacity: .8; }
+    @media (max-width: 720px) {
+      .stats .wrap { grid-template-columns: repeat(2, 1fr); }
+      .stat:nth-child(2) { border-right: 0; }
+    }
+
+    section { padding: 80px 0; }
+    section.alt { background: var(--soft); }
+    .eyebrow { color: var(--red); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .1em; }
+    h2 { font-size: clamp(32px, 5vw, 48px); margin: 8px 0 24px; }
+    .lead { font-size: 18px; color: var(--muted); max-width: 680px; }
+
+    /* Timeline */
+    .timeline { margin-top: 40px; border-left: 4px solid var(--red); padding-left: 28px; }
+    .event { position: relative; margin-bottom: 32px; }
+    .event::before {
+      content: ""; position: absolute; left: -38px; top: 6px;
+      width: 16px; height: 16px; border-radius: 50%;
+      background: var(--paper); border: 4px solid var(--red);
+    }
+    .event .year { font-family: "Archivo Black", sans-serif; color: var(--red); font-size: 22px; }
+    .event p { color: var(--muted); max-width: 640px; }
+
+    /* Trophy cards */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 36px; }
+    .card {
+      background: var(--paper); border: 1px solid var(--line);
+      border-top: 6px solid var(--red); padding: 24px; border-radius: 4px;
+    }
+    .card .num { font-family: "Archivo Black", sans-serif; font-size: 48px; color: var(--red); line-height: 1; }
+    .card h3 { font-size: 18px; margin: 10px 0 6px; }
+    .card p { font-size: 14px; color: var(--muted); }
+
+    /* Stadium */
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+    @media (max-width: 800px) { .split { grid-template-columns: 1fr; } }
+    .pitch {
+      aspect-ratio: 4 / 3; border-radius: 6px;
+      background:
+        linear-gradient(transparent 49.5%, rgba(255,255,255,.7) 49.5% 50.5%, transparent 50.5%),
+        repeating-linear-gradient(0deg, #2f8f3a 0 12.5%, #34a041 12.5% 25%);
+      border: 14px solid var(--red);
+      position: relative;
+    }
+    .pitch::after {
+      content: ""; position: absolute; inset: 50% auto auto 50%;
+      width: 26%; aspect-ratio: 1; transform: translate(-50%, -50%);
+      border: 3px solid rgba(255,255,255,.7); border-radius: 50%;
+    }
+    .facts { list-style: none; margin-top: 20px; }
+    .facts li { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .facts li span:first-child { color: var(--muted); }
+    .facts li span:last-child { font-weight: 600; }
+
+    /* Legends */
+    .legends { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 36px; }
+    .legend { background: var(--ink); color: #fff; padding: 20px; border-radius: 4px; }
+    .legend b { display: block; font-size: 17px; }
+    .legend span { font-size: 13px; color: #ff6b73; }
+
+    footer { background: var(--ink); color: #aaa; padding: 36px 0; font-size: 14px; }
+    footer b { color: #fff; }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#">PSV<span>.</span>fan</a>
+    <ul>
+      <li><a href="#history">History</a></li>
+      <li><a href="#trophies">Trophies</a></li>
+      <li><a href="#stadium">Stadium</a></li>
+      <li><a href="#legends">Legends</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="tag">Since 1913</span>
+    <h1>PSV<br>Eindhoven</h1>
+    <p>From the Philips factory sports club to European champions. A fan page about the red and white pride of Brabant.</p>
+  </div>
+</header>
+
+<div class="stats">
+  <div class="wrap">
+    <div class="stat"><b>1913</b><span>Founded</span></div>
+    <div class="stat"><b>26</b><span>Eredivisie titles*</span></div>
+    <div class="stat"><b>1988</b><span>European Cup</span></div>
+    <div class="stat"><b>35K</b><span>Philips Stadion</span></div>
+  </div>
+</div>
+
+<section id="history">
+  <div class="wrap">
+    <div class="eyebrow">History</div>
+    <h2>Born in a lightbulb factory</h2>
+    <p class="lead">PSV stands for Philips Sport Vereniging. The club began as a sports club for Philips employees and grew into one of the three giants of Dutch football.</p>
+
+    <div class="timeline">
+      <div class="event">
+        <div class="year">1913</div>
+        <p>Philips Sport Vereniging is founded on 31 August for the workers of the Philips company in Eindhoven.</p>
+      </div>
+      <div class="event">
+        <div class="year">1929</div>
+        <p>PSV wins its first national championship.</p>
+      </div>
+      <div class="event">
+        <div class="year">1978</div>
+        <p>First European trophy: PSV wins the UEFA Cup against SC Bastia.</p>
+      </div>
+      <div class="event">
+        <div class="year">1988</div>
+        <p>The treble. Under Guus Hiddink, PSV wins the league, the KNVB Cup and the European Cup, beating Benfica on penalties in Stuttgart.</p>
+      </div>
+      <div class="event">
+        <div class="year">2005</div>
+        <p>A thrilling Champions League run ends in the semi-final against AC Milan, lost only on away goals.</p>
+      </div>
+      <div class="event">
+        <div class="year">2024 – 2025</div>
+        <p>Back-to-back Eredivisie titles bring the total to 26 championships.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="trophies" class="alt">
+  <div class="wrap">
+    <div class="eyebrow">Trophy cabinet</div>
+    <h2>Silverware</h2>
+    <p class="lead">Honours won up to the end of the 2024–25 season.</p>
+    <div class="grid">
+      <div class="card"><div class="num">26</div><h3>Eredivisie</h3><p>Dutch league champions, most recently in 2025.</p></div>
+      <div class="card"><div class="num">11</div><h3>KNVB Cup</h3><p>Dutch cup winners, including 2022 and 2023.</p></div>
+      <div class="card"><div class="num">1</div><h3>European Cup</h3><p>Champions of Europe in 1988.</p></div>
+      <div class="card"><div class="num">1</div><h3>UEFA Cup</h3><p>Won in 1978.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="stadium">
+  <div class="wrap split">
+    <div class="pitch" role="img" aria-label="Illustration of a football pitch with a red border"></div>
+    <div>
+      <div class="eyebrow">Home ground</div>
+      <h2>Philips Stadion</h2>
+      <p class="lead">Right in the middle of Eindhoven, PSV has played at the same spot since 1910. The stands sit close to the pitch, which makes for a loud evening under the lights.</p>
+      <ul class="facts">
+        <li><span>Opened</span><span>1910</span></li>
+        <li><span>Capacity</span><span>about 35,000</span></li>
+        <li><span>Location</span><span>Eindhoven, Noord-Brabant</span></li>
+        <li><span>Nickname of the club</span><span>De Boeren</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="legends" class="alt">
+  <div class="wrap">
+    <div class="eyebrow">Hall of fame</div>
+    <h2>Legends</h2>
+    <p class="lead">A few of the players and coaches who made PSV famous.</p>
+    <div class="legends">
+      <div class="legend"><b>Willy van der Kuijlen</b><span>All-time top scorer</span></div>
+      <div class="legend"><b>Hans van Breukelen</b><span>1988 hero in goal</span></div>
+      <div class="legend"><b>Eric Gerets</b><span>Captain in 1988</span></div>
+      <div class="legend"><b>Ronald Koeman</b><span>Defender, 1986–89</span></div>
+      <div class="legend"><b>Romário</b><span>Striker, 1988–93</span></div>
+      <div class="legend"><b>Ronaldo</b><span>Striker, 1994–96</span></div>
+      <div class="legend"><b>Ruud van Nistelrooy</b><span>Striker and coach</span></div>
+      <div class="legend"><b>Phillip Cocu</b><span>Player and coach</span></div>
+      <div class="legend"><b>Park Ji-sung</b><span>Midfielder</span></div>
+      <div class="legend"><b>Arjen Robben</b><span>Winger, 2002–04</span></div>
+      <div class="legend"><b>Memphis Depay</b><span>Forward, 2011–15</span></div>
+      <div class="legend"><b>Guus Hiddink</b><span>Treble coach</span></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p><b>Unofficial fan page.</b> Not affiliated with PSV Eindhoven. *Figures as of the end of the 2024–25 season.</p>
+  </div>
+</footer>
+
+</body>
+</html>
