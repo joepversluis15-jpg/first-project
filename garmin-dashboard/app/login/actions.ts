@@ -1,7 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
-import { supabaseServer } from "@/lib/supabase/server";
+import { createClient } from "@supabase/supabase-js";
 import { isAllowedEmail } from "@/lib/auth";
 
 export type LoginState = { status: "idle" | "sent" | "error"; message?: string };
@@ -13,7 +13,13 @@ export async function sendLoginLink(_prev: LoginState, formData: FormData): Prom
 
   const h = await headers();
   const origin = h.get("origin") ?? `https://${h.get("host")}`;
-  const supabase = await supabaseServer();
+  // Implicit flow: the link carries the session itself, so it also works when the
+  // email is opened on another device than the one that asked for it (PKCE doesn't).
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    { auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false } },
+  );
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: { shouldCreateUser: false, emailRedirectTo: `${origin}/auth/callback` },
