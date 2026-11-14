@@ -1,0 +1,10 @@
+# Geheime keys: nooit naar GitHub
+.env
+.env*.local
+
+# Node
+node_modules/
+
+# Next.js / Vercel
+.next/
+.vercel/
