@@ -4,6 +4,7 @@ import { loadDashboard, PERIODS, type PeriodKey } from "@/lib/data";
 import { RangeBars, SimpleBars, StackedBars, TrendLine } from "./charts";
 import { SyncButton } from "./sync-button";
 import { logout } from "./actions";
+import { TYPE_LABELS, duration, fmtActivityDate, hm, nl, pace } from "@/lib/format";
 
 const PERIOD_LABELS: Record<PeriodKey, string> = { "30": "30 dagen", "90": "90 dagen", "365": "1 jaar" };
 
@@ -12,17 +13,6 @@ const HRV_STATUS: Record<string, string> = {
   UNBALANCED: "Uit balans",
   LOW: "Laag",
   POOR: "Slecht",
-};
-
-const TYPE_LABELS: Record<string, string> = {
-  running: "Hardlopen",
-  treadmill_running: "Loopband",
-  trail_running: "Trail",
-  cycling: "Fietsen",
-  strength_training: "Kracht",
-  walking: "Wandelen",
-  swimming: "Zwemmen",
-  lap_swimming: "Zwemmen",
 };
 
 function Card({ title, sub, children, className = "" }: { title: string; sub?: string; children: React.ReactNode; className?: string }) {
@@ -48,30 +38,6 @@ function Stat({ label, value, unit, note }: { label: string; value: string; unit
     </div>
   );
 }
-
-const nl = (n: number | null | undefined, digits = 0) =>
-  n == null ? "–" : n.toLocaleString("nl-NL", { maximumFractionDigits: digits, minimumFractionDigits: digits });
-
-function hm(hours: number) {
-  const h = Math.floor(hours);
-  const m = Math.round((hours - h) * 60);
-  return `${h}u ${String(m).padStart(2, "0")}m`;
-}
-
-function duration(s: number | null) {
-  if (s == null) return "–";
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return h ? `${h}u ${String(m).padStart(2, "0")}m` : `${m}m`;
-}
-
-function pace(speed: number | null) {
-  if (!speed) return "–";
-  const secPerKm = 1000 / speed;
-  return `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, "0")} /km`;
-}
-
-const fmtDateTime = new Intl.DateTimeFormat("nl-NL", { weekday: "short", day: "numeric", month: "short" });
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   await requireOwner();
@@ -105,6 +71,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
               </Link>
             ))}
           </nav>
+          <Link href="/activiteiten?type=hardlopen" className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1.5 text-sm hover:bg-[var(--surface-2)]">
+            Activiteiten
+          </Link>
           <SyncButton />
           <form action={logout}>
             <button className="text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Uitloggen</button>
@@ -191,6 +160,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       </div>
 
       <Card title="Recente activiteiten" className="mt-4">
+        <Link href="/activiteiten?type=alles" className="-mt-2 mb-3 block text-xs text-[var(--accent)] hover:underline">
+          Alle activiteiten filteren →
+        </Link>
         {d.activities.length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">Geen activiteiten in deze periode</p>
         ) : (
@@ -213,7 +185,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   return (
                     <tr key={a.activity_id} className="border-t border-[var(--grid)]">
                       <td className="py-2 pr-3 text-[var(--text-secondary)]">
-                        {fmtDateTime.format(new Date(String(a.start_time_local).replace(" ", "T")))}
+                        {fmtActivityDate.format(new Date(String(a.start_time_local).replace(" ", "T")))}
                       </td>
                       <td className="py-2 pr-3">
                         <div>{a.name}</div>
