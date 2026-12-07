@@ -1,0 +1,188 @@
+import "server-only";
+import { generateText, Output } from "ai";
+import { z } from "zod";
+import { supabaseAdmin } from "./supabase/admin";
+import type { Save } from "./fm";
+
+// Model via de Vercel AI Gateway (AI_GATEWAY_API_KEY lokaal, OIDC op Vercel). Gemini 2.5 Flash valt
+// onder het gratis maandtegoed (getest op 7 dec 2026), leest screenshots goed en kost ~0,1 cent per stuk.
+const MODEL = process.env.AI_VISION_MODEL || "google/gemini-2.5-flash";
+
+// Extra rem bovenop het gratis tegoed: nooit meer dan dit aantal screenshots per 24 uur.
+const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT || 150);
+
+export const ATTR_KEYS = [
+  "crossing", "dribbling", "finishing", "first_touch", "free_kick_taking", "heading", "long_shots",
+  "long_throws", "marking", "passing", "penalty_taking", "tackling", "technique", "aggression",
+  "anticipation", "bravery", "composure", "concentration", "decisions", "determination", "flair",
+  "leadership", "off_the_ball", "positioning", "teamwork", "vision", "work_rate", "acceleration",
+  "agility", "balance", "jumping_reach", "natural_fitness", "pace", "stamina", "strength",
+  "aerial_reach", "command_of_area", "communication", "eccentricity", "handling", "kicking",
+  "one_on_ones", "punching", "reflexes", "rushing_out", "throwing", "corners",
+] as const;
+
+const POSITION_CODES = ["GK", "DC", "DL", "DR", "WBL", "WBR", "DM", "MC", "ML", "MR", "AMC", "AML", "AMR", "ST"] as const;
+
+const scoutedSchema = z.object({
+  players: z.array(
+    z.object({
+      name: z.string().describe("Naam zoals in beeld"),
+      club: z.string().nullable(),
+      age: z.number().int().nullable(),
+      nationality: z.string().nullable(),
+      positions: z.array(z.enum(POSITION_CODES)).describe("Natuurlijke posities omgezet naar deze codes"),
+      position_text: z.string().nullable().describe("Positie zoals FM hem toont, bv. 'AM (RL), ST (C)'"),
+      ca_stars: z.number().nullable().describe("Huidige-vaardigheid-sterren, 0 tot 5 in stappen van 0,5"),
+      pa_stars: z.number().nullable().describe("Potentiële-vaardigheid-sterren, 0 tot 5 in stappen van 0,5"),
+      recommendation: z.string().nullable().describe("Beoordeling of aanbeveling van de scout, bv. 'A', 'B+', 'C'"),
+      knowledge: z.number().int().nullable().describe("Kennisniveau in procenten, 0-100"),
+      attributes: z
+        .array(z.object({ key: z.enum(ATTR_KEYS), min: z.number().int(), max: z.number().int() }))
+        .describe("Alleen attributen met een zichtbare waarde. Exact getal: min = max. Bereik '12-15': min 12, max 15."),
+      value_text: z.string().nullable().describe("Transferwaarde zoals in beeld"),
+      asking_text: z.string().nullable().describe("Vraagprijs zoals in beeld"),
+      wage_text: z.string().nullable(),
+      contract_text: z.string().nullable().describe("Einddatum contract zoals in beeld"),
+      notes: z.string().nullable().describe("Korte samenvatting van wat de scout schrijft (pluspunten, minpunten), in het Nederlands"),
+    }),
+  ),
+});
+export type ExtractedPlayer = z.infer<typeof scoutedSchema>["players"][number];
+
+const PROMPT = `Dit is een screenshot uit Football Manager 27: een scoutingrapport, spelersprofiel, shortlist of zoeklijst.
+Lees elke speler die in beeld staat uit. Neem alleen over wat zichtbaar is; verzin niets.
+- Attributen: gebruik de Engelse namen uit FM als sleutel (bijv. "Jumping Reach" -> jumping_reach, "Off the Ball" -> off_the_ball, "Work Rate" -> work_rate, "1v1"/"One on Ones" -> one_on_ones).
+  Een verborgen of onbekend attribuut ("-", "?", leeg of grijs zonder getal) laat je weg. Een bereik als "11-14" is min 11, max 14.
+- Sterren: tel halve sterren mee (bijv. 3,5). Huidige en potentiële vaardigheid apart.
+- Aanbeveling: de letter of het label dat de scout geeft (A, B, C, eventueel met + of -), anders null.
+- Kennis: het percentage scoutingkennis als het in beeld staat.
+- Posities: zet de natuurlijke posities om naar de codes. "D (C)" -> DC, "D (RL)" -> DR en DL, "WB (L)" -> WBL, "M (C)" -> MC, "AM (RL)" -> AMR en AML, "ST (C)" -> ST.
+Staat er geen speler in beeld, geef dan een lege lijst.`;
+
+export class LimitError extends Error {}
+
+export async function extractScreenshot(image: Uint8Array, mediaType: string): Promise<ExtractedPlayer[]> {
+  const db = supabaseAdmin();
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const { count } = await db.from("fm_ai_calls").select("id", { count: "exact", head: true }).gte("created_at", since);
+  if ((count ?? 0) >= DAILY_LIMIT) {
+    throw new LimitError(`Daglimiet van ${DAILY_LIMIT} screenshots bereikt. Probeer het morgen opnieuw.`);
+  }
+
+  try {
+    const { output, usage } = await generateText({
+      model: MODEL,
+      output: Output.object({ schema: scoutedSchema }),
+      maxOutputTokens: 8000,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: PROMPT },
+            { type: "file", data: image, mediaType },
+          ],
+        },
+      ],
+    });
+    await db.from("fm_ai_calls").insert({ model: MODEL, ok: true, input_tokens: usage.inputTokens, output_tokens: usage.outputTokens });
+    return output.players;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await db.from("fm_ai_calls").insert({ model: MODEL, ok: false, message: msg.slice(0, 500) });
+    // Gratis tegoed op (402) of model niet meer gratis (403): duidelijk melden, nooit stil doorbetalen.
+    if (/credit|402|Free tier/i.test(msg)) throw new LimitError("Het gratis AI-tegoed van deze maand is op of dit model is niet gratis. Er is niets betaald.");
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------- koppelen aan de save
+
+const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+type Candidate = { uid: number; name: string; club_name: string | null; age: number | null };
+
+/** Zoekt de speler in de save op naam, en bij twijfel op club en leeftijd. */
+export async function matchPlayer(save: Save, p: ExtractedPlayer): Promise<number | null> {
+  const parts = p.name.replace(/\./g, " ").split(/\s+/).filter((x) => x.length > 1);
+  const last = parts.at(-1);
+  if (!last) return null;
+  const { data, error } = await supabaseAdmin()
+    .from("fm_players")
+    .select("uid,name,club_name,age")
+    .eq("sync_id", save.current_sync_id!)
+    .ilike("name", `%${last}%`)
+    .limit(200);
+  if (error) throw new Error(error.message);
+  const cands = (data ?? []) as Candidate[];
+  const target = fold(p.name);
+  const club = p.club ? fold(p.club) : null;
+  const score = (c: Candidate) => {
+    let s = 0;
+    const n = fold(c.name);
+    if (n === target) s += 5;
+    else if (parts.every((x) => n.includes(fold(x)))) s += 3;
+    else if (n.includes(fold(last))) s += 1;
+    if (club && c.club_name && (fold(c.club_name).includes(club) || club.includes(fold(c.club_name)))) s += 3;
+    if (p.age != null && c.age != null && Math.abs(c.age - p.age) <= 1) s += 2;
+    return s;
+  };
+  const ranked = cands.map((c) => ({ c, s: score(c) })).sort((a, b) => b.s - a.s);
+  const [best, second] = ranked;
+  if (!best || best.s < 5) return null; // te onzeker
+  if (second && second.s === best.s) return null; // twee even goede kandidaten
+  return best.c.uid;
+}
+
+// ---------------------------------------------------------------- opslaan
+
+type Row = {
+  id: string;
+  player_uid: number | null;
+  name: string;
+  club_name: string | null;
+  attributes: Record<string, { min: number; max: number }>;
+  [k: string]: unknown;
+};
+
+/** Slaat een uitgelezen speler op. Een bestaand rapport wordt aangevuld, niet overschreven. */
+export async function saveScouted(save: Save, p: ExtractedPlayer, uid: number | null): Promise<"nieuw" | "bijgewerkt"> {
+  const db = supabaseAdmin();
+  let existing: Row | null = null;
+  if (uid != null) {
+    const { data } = await db.from("fm_scouted").select("*").eq("save_id", save.id).eq("player_uid", uid).maybeSingle();
+    existing = data as Row | null;
+  }
+  if (!existing) {
+    const { data } = await db.from("fm_scouted").select("*").eq("save_id", save.id).is("player_uid", null).ilike("name", p.name).limit(1);
+    existing = (data?.[0] as Row | undefined) ?? null;
+  }
+
+  const attrs = Object.fromEntries(p.attributes.map((a) => [a.key, { min: Math.min(a.min, a.max), max: Math.max(a.min, a.max) }]));
+  const fields = {
+    name: p.name, club_name: p.club, age: p.age, nationality: p.nationality,
+    position: p.position_text, ca_stars: p.ca_stars, pa_stars: p.pa_stars, recommendation: p.recommendation,
+    knowledge: p.knowledge, value_text: p.value_text, asking_text: p.asking_text, wage_text: p.wage_text,
+    contract_text: p.contract_text, notes: p.notes,
+  };
+  const keep = <T,>(next: T | null, prev: unknown) => (next ?? prev ?? null);
+
+  if (existing) {
+    const merged: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(fields)) merged[k] = keep(v, existing[k]);
+    const prevExtra = (existing.extra as { positions?: string[] } | null) ?? {};
+    const { error } = await db.from("fm_scouted").update({
+      ...merged,
+      player_uid: uid ?? existing.player_uid,
+      attributes: { ...existing.attributes, ...attrs },
+      extra: { ...prevExtra, positions: p.positions.length ? p.positions : prevExtra.positions ?? [] },
+      updated_at: new Date().toISOString(),
+    }).eq("id", existing.id);
+    if (error) throw new Error(error.message);
+    return "bijgewerkt";
+  }
+  const { error } = await db.from("fm_scouted").insert({
+    save_id: save.id, player_uid: uid, ...fields, attributes: attrs, extra: { positions: p.positions },
+  });
+  if (error) throw new Error(error.message);
+  return "nieuw";
+}

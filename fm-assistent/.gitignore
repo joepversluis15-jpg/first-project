@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.vercel/
+.env
+.env*.local
+sync/.env
+sync/dump.json
+*.tsbuildinfo
+next-env.d.ts
+!sync/.env.example

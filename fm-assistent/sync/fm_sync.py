@@ -1,0 +1,324 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["fmsave==0.18.0", "httpx>=0.27", "python-dotenv>=1.0"]
+# ///
+"""Leest Football Manager-saves met fmsave en zet de data in Supabase.
+
+Gebruik (vanuit deze map):
+    uv run fm_sync.py watch            # blijft draaien, synct elke nieuwe save
+    uv run fm_sync.py once             # synct de nieuwste save van elke carrière één keer
+    uv run fm_sync.py once PAD.fm      # synct één bestand
+    uv run fm_sync.py dump PAD.fm      # schrijft de data naar dump.json, zonder upload
+
+Het script leest altijd een kopie van de save, nooit het origineel, en schrijft niets in je
+games-map. Instellingen staan in .env naast dit bestand (zie .env.example).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+import uuid
+import warnings
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+import httpx
+from dotenv import load_dotenv
+
+warnings.simplefilter("ignore")  # fmsave waarschuwt per tabel over de FM27-build; dat staat in de log
+import fmsave  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+load_dotenv(HERE / ".env")
+
+GAMES_DIR = Path(os.environ.get("FM_GAMES_DIR", r"C:\Documents\Sports Interactive\Football Manager 27\games"))
+MIN_CA = 60  # spelers daaronder zijn voor competitie en scouting niet relevant
+BATCH = 1000
+POLL_SECONDS = 20
+STABLE_SECONDS = 15  # FM moet zo lang klaar zijn met schrijven voordat we lezen
+
+ATTRS = [
+    "crossing", "dribbling", "finishing", "heading", "long_shots", "marking", "off_the_ball",
+    "passing", "penalty_taking", "tackling", "vision", "handling", "aerial_reach",
+    "command_of_area", "communication", "kicking", "throwing", "anticipation", "decisions",
+    "one_on_ones", "positioning", "reflexes", "first_touch", "technique", "flair", "corners",
+    "teamwork", "work_rate", "long_throws", "eccentricity", "rushing_out", "punching",
+    "acceleration", "free_kick_taking", "strength", "stamina", "pace", "jumping_reach",
+    "leadership", "dirtiness", "balance", "bravery", "consistency", "aggression", "agility",
+    "important_matches", "injury_proneness", "versatility", "natural_fitness", "determination",
+    "composure", "concentration",
+]
+POSITIONS = ["gk", "dl", "dc", "dr", "dm", "ml", "mc", "mr", "aml", "amc", "amr", "stc", "wbl", "wbr"]
+LIGHT_DROP = {
+    "ca", "pa", "positions", "attributes", "personality", "left_foot", "right_foot",
+    "sharpness", "condition", "height_cm", "team_slot", "squad_status", "loan_parent_club_uid",
+}
+PERSONALITY = ["adaptability", "ambition", "loyalty", "pressure", "professionalism", "sportsmanship", "temperament", "controversy"]
+
+
+# ---------------------------------------------------------------- welke bestanden
+
+BACKUP = re.compile(r"^last save overwrite backup", re.I)
+VERSIONED = re.compile(r" \(v\d+\)\.fm$", re.I)
+
+
+def career_saves(folder: Path) -> list[Path]:
+    """De hoofdsave van elke carrière: geen overwrite-backups en geen (v02)-kopieën."""
+    return sorted(
+        p for p in folder.glob("*.fm") if not BACKUP.match(p.name) and not VERSIONED.search(p.name)
+    )
+
+
+def save_id_for(path: Path) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", path.stem.lower()).strip("-")
+
+
+# ---------------------------------------------------------------- uitlezen
+
+def iso(d: date | None) -> str | None:
+    return d.isoformat() if d else None
+
+
+def is_men(club) -> bool:
+    return club.gender is not None and club.gender.raw == 0
+
+
+def extract(path: Path) -> dict:
+    """Alle data die de site nodig heeft, uit één save."""
+    t0 = time.time()
+    s = fmsave.open(path)
+    try:
+        info = s.info
+        managed = list(s.managed_clubs())
+        if not managed:
+            raise RuntimeError("Geen club gevonden die jij managet in deze save.")
+        mc = managed[0]
+
+        clubs = {c.uid: c for c in s.clubs()}
+        home_nation = clubs[mc.club_uid].nation_id
+
+        # Competities: alle divisies (18-26 clubs) van herenteams in het land van je club.
+        competitions = []
+        for tb in s.league_tables():
+            rows = tb.rows
+            if tb.competition_id is None or not 18 <= len(rows) <= 26:
+                continue
+            members = [clubs.get(r.club_uid) for r in rows]
+            if not all(c and is_men(c) and c.nation_id == home_nation for c in members):
+                continue
+            competitions.append({
+                "competition_id": tb.competition_id,
+                "nation_id": home_nation,
+                "standings": [
+                    {
+                        "position": r.position, "club_uid": r.club_uid, "played": r.played,
+                        "won": r.won, "drawn": r.drawn, "lost": r.lost,
+                        "goals_for": r.goals_for, "goals_against": r.goals_against, "points": r.points,
+                    }
+                    for r in rows
+                ],
+            })
+
+        # Volledige attributen alleen voor je eigen spelers en de clubs in die competities (voor de
+        # vergelijking). Van alle andere spelers alleen wat nodig is om een scoutingrapport aan een
+        # speler te koppelen; hun echte attributen gaan bewust niet mee.
+        comp_clubs = {r["club_uid"] for comp in competitions for r in comp["standings"]}
+
+        players = []
+        for p in s.players():
+            club = clubs.get(p.club_uid) if p.club_uid is not None else None
+            if club is not None and not is_men(club):
+                continue
+            own = p.club_uid == mc.club_uid or p.loan_parent_club_uid == mc.club_uid
+            if not own and p.ability.current < MIN_CA:
+                continue
+            detailed = own or p.club_uid in comp_clubs
+            c = p.contract
+            players.append({
+                "uid": p.uid,
+                "name": p.name,
+                "birth_date": iso(p.birth_date),
+                "age": p.age,
+                "nation_id": p.nation_id,
+                "height_cm": p.height_cm,
+                "club_uid": p.club_uid,
+                "club_name": p.club_name,
+                "team_slot": p.team_slot,
+                "detailed": detailed,
+                "ca": p.ability.current if detailed else None,
+                "pa": p.ability.potential if detailed else None,
+                "reputation_current": p.reputation.current,
+                "reputation_world": p.reputation.world,
+                "natural_positions": list(p.natural_positions),
+                "positions": {k: getattr(p.positions, k) for k in POSITIONS} if detailed else None,
+                "attributes": {k: getattr(p.attributes, k) for k in ATTRS} if detailed else None,
+                "personality": ({k: getattr(p.personality, k) for k in PERSONALITY} if p.personality else None) if detailed else None,
+                "left_foot": p.left_foot if detailed else None,
+                "right_foot": p.right_foot if detailed else None,
+                "transfer_value": p.transfer_value,
+                "wage": c.wage if c else None,
+                "contract_end": iso(c.end) if c else None,
+                "squad_status": (c.squad_status.label.name if c and c.squad_status and hasattr(c.squad_status.label, "name") else None),
+                "on_loan": bool(p.on_loan),
+                "loan_parent_club_uid": p.loan_parent_club_uid,
+                "loan_parent_club_name": p.loan_parent_club_name,
+                "loan_end": iso(p.loan_end),
+                "sharpness": p.raw_match_sharpness if detailed else None,
+                "condition": p.raw_condition if detailed else None,
+            })
+            if not detailed:  # lege velden weglaten scheelt de helft van de upload
+                players[-1] = {k: v for k, v in players[-1].items() if k not in LIGHT_DROP}
+
+        needed = {p["club_uid"] for p in players if p.get("club_uid") is not None}
+        needed |= {r["club_uid"] for comp in competitions for r in comp["standings"]}
+        needed |= {u for p in players if (u := p.get("loan_parent_club_uid"))}
+        club_rows = [
+            {"uid": c.uid, "name": c.name, "short_name": c.short_name, "nation_id": c.nation_id, "reputation": c.reputation}
+            for uid in needed if (c := clubs.get(uid))
+        ]
+
+        return {
+            "save": {
+                "file_name": path.name,
+                "game_build": info.build,
+                "in_game_date": iso(info.game_date),
+                "managed_club_uid": mc.club_uid,
+                "managed_club_name": mc.club_name,
+                "managed_club_reputation": clubs[mc.club_uid].reputation,
+                "nation_id": home_nation,
+            },
+            "clubs": club_rows,
+            "competitions": competitions,
+            "players": players,
+            "seconds": round(time.time() - t0, 1),
+        }
+    finally:
+        s.close()
+
+
+# ---------------------------------------------------------------- uploaden
+
+class Supabase:
+    def __init__(self) -> None:
+        url = os.environ.get("SUPABASE_URL") or os.environ.get("NEXT_PUBLIC_SUPABASE_URL")
+        key = os.environ.get("SUPABASE_SECRET_KEY")
+        if not url or not key:
+            sys.exit("SUPABASE_URL en SUPABASE_SECRET_KEY ontbreken in sync/.env")
+        self.http = httpx.Client(
+            base_url=f"{url.rstrip('/')}/rest/v1",
+            headers={"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            timeout=120,
+        )
+
+    def _check(self, r: httpx.Response) -> httpx.Response:
+        if r.status_code >= 300:
+            raise RuntimeError(f"Supabase {r.request.method} {r.request.url.path}: {r.status_code} {r.text[:300]}")
+        return r
+
+    def insert(self, table: str, rows: list[dict], upsert: bool = False) -> None:
+        prefer = "return=minimal" + (",resolution=merge-duplicates" if upsert else "")
+        for i in range(0, len(rows), BATCH):
+            self._check(self.http.post(f"/{table}", json=rows[i : i + BATCH], headers={"Prefer": prefer}))
+
+    def update(self, table: str, match: dict, values: dict) -> None:
+        self._check(self.http.patch(f"/{table}", params={k: f"eq.{v}" for k, v in match.items()}, json=values, headers={"Prefer": "return=minimal"}))
+
+    def delete_other_syncs(self, table: str, save_id: str, keep: str) -> None:
+        self._check(self.http.delete(f"/{table}", params={"save_id": f"eq.{save_id}", "sync_id": f"neq.{keep}"}))
+
+
+def upload(db: Supabase, save_id: str, data: dict) -> int:
+    sync_id = str(uuid.uuid4())
+    started = datetime.now(timezone.utc).isoformat()
+    meta = data["save"]
+    db.insert("fm_saves", [{"id": save_id, "name": Path(meta["file_name"]).stem, **meta}], upsert=True)
+    db.insert("fm_sync_runs", [{"id": sync_id, "save_id": save_id, "started_at": started, "ok": False}])
+
+    tag = {"save_id": save_id, "sync_id": sync_id}
+    db.insert("fm_clubs", [{**tag, **c} for c in data["clubs"]])
+    db.insert("fm_competitions", [{**tag, **c} for c in data["competitions"]])
+    # PostgREST wil per verzoek dezelfde kolommen in elke rij: volledige en lichte spelers apart.
+    for detailed in (True, False):
+        db.insert("fm_players", [{**tag, **p} for p in data["players"] if p["detailed"] is detailed])
+
+    # Pas omschakelen als alles binnen is: de site leest alleen de huidige sync.
+    db.update("fm_saves", {"id": save_id}, {"current_sync_id": sync_id, "synced_at": datetime.now(timezone.utc).isoformat()})
+    for table in ("fm_players", "fm_competitions", "fm_clubs"):
+        db.delete_other_syncs(table, save_id, sync_id)
+    db.update("fm_sync_runs", {"id": sync_id}, {
+        "ok": True, "finished_at": datetime.now(timezone.utc).isoformat(),
+        "player_count": len(data["players"]), "read_seconds": data["seconds"],
+    })
+    return len(data["players"])
+
+
+def sync_file(path: Path, db: Supabase | None) -> None:
+    """Kopieert de save naar een tijdelijke map, leest hem en uploadt."""
+    log(f"Lezen: {path.name}")
+    with tempfile.TemporaryDirectory(prefix="fm-sync-") as tmp:
+        copy = Path(tmp) / "save.fm"
+        shutil.copy2(path, copy)
+        data = extract(copy)
+    data["save"]["file_name"] = path.name
+    log(f"  {len(data['players'])} spelers, {len(data['competitions'])} competities, in-game {data['save']['in_game_date']} ({data['seconds']} s)")
+    if db is None:
+        out = HERE / "dump.json"
+        out.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        log(f"  Geschreven naar {out}")
+        return
+    n = upload(db, save_id_for(path), data)
+    log(f"  Geüpload: {n} spelers")
+
+
+def log(msg: str) -> None:
+    print(f"[{datetime.now():%H:%M:%S}] {msg}", flush=True)
+
+
+def watch(db: Supabase) -> None:
+    log(f"Kijkt naar {GAMES_DIR} (stoppen met Ctrl+C)")
+    done: dict[Path, float] = {}
+    for p in career_saves(GAMES_DIR):  # bestaande saves bij de start één keer bijwerken
+        try:
+            sync_file(p, db)
+            done[p] = p.stat().st_mtime
+        except Exception as e:  # noqa: BLE001
+            log(f"  Mislukt: {e}")
+    while True:
+        time.sleep(POLL_SECONDS)
+        for p in career_saves(GAMES_DIR):
+            try:
+                mtime = p.stat().st_mtime
+            except FileNotFoundError:
+                continue
+            if done.get(p) == mtime or time.time() - mtime < STABLE_SECONDS:
+                continue
+            try:
+                sync_file(p, db)
+            except Exception as e:  # noqa: BLE001
+                log(f"  Mislukt: {e}")
+            done[p] = mtime
+
+
+def main() -> None:
+    args = sys.argv[1:] or ["once"]
+    cmd, rest = args[0], args[1:]
+    if cmd == "dump":
+        sync_file(Path(rest[0]), None)
+    elif cmd == "once":
+        db = Supabase()
+        for p in [Path(rest[0])] if rest else career_saves(GAMES_DIR):
+            sync_file(p, db)
+    elif cmd == "watch":
+        watch(Supabase())
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

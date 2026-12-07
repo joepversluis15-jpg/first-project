@@ -1,0 +1,46 @@
+# FM Assistent
+
+Website bij je Football Manager 27-save: **Selectie**, **Competitie** en **Scouting**.
+Next.js + Supabase, net als het Garmin-dashboard.
+
+## Onderdelen
+
+- `sync/fm_sync.py`: leest je saves met [fmsave](https://github.com/rhiever/fmsave) en zet de data in Supabase.
+  Het script leest altijd een kopie van de save en schrijft nooit in je games-map.
+- `app/`: de website. Rekenregels staan in `lib/scoring.ts` (met tests).
+- `supabase/migrations/`: het databaseschema (tabellen `fm_*`, RLS aan, alleen de server kan erbij).
+
+## Sync draaien (op de pc waar FM op staat)
+
+Eenmalig: `sync/.env` aanmaken op basis van `sync/.env.example`.
+
+```
+cd fm-assistent/sync
+uv run fm_sync.py watch     # blijft draaien en synct elke nieuwe save (of dubbelklik start-sync.cmd)
+uv run fm_sync.py once      # alle carrières één keer
+```
+
+Een save inlezen kost ongeveer een minuut, het uploaden ~20 seconden. De site schakelt pas om als
+alles binnen is.
+
+## Website lokaal
+
+`.env.local` met `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
+`SUPABASE_SECRET_KEY`, `ALLOWED_EMAIL` en `AI_GATEWAY_API_KEY` (voor het uitlezen van screenshots).
+
+```
+npm install
+npm run dev
+npm test        # rekenregels
+```
+
+## Hoe er gerekend wordt
+
+- **Positiescore (1-20)**: gewogen gemiddelde van de attributen die in community-tests wedstrijden
+  winnen (FM-Arena, patch 27.1.0): vooral Pace, Acceleration en Stamina, voor spitsen en centrale
+  verdedigers ook Jumping Reach. CA telt niet mee.
+- **Beste elf**: optimale verdeling over de formatie, alleen spelers met positiekennis 15+.
+- **Doelsaldo**: scoreverschil x som van de positiegewichten. Een grove schatting, geschikt voor de
+  rangorde, niet als voorspelling.
+- **Scouting**: alleen wat je scouts zien (screenshots). Echte attributen uit de save worden alleen
+  gebruikt voor je eigen selectie en voor clubtotalen in de competitievergelijking.
