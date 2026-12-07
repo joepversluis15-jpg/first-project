@@ -1,5 +1,5 @@
 import { activeSave, analyze, bestGroup, competitionName, type Player } from "@/lib/fm";
-import { FORMATIONS, GROUP_LABEL, impactWeight, percentile, slotFamiliarity, MIN_FAMILIARITY, groupScore, type Slot } from "@/lib/scoring";
+import { FORMATIONS, GROUP_LABEL, SLOT_LABEL, impactWeight, percentile, eligibleFamiliarity, wingWarning, MIN_FAMILIARITY, groupScore, type Slot } from "@/lib/scoring";
 import { money, nl, pct10k, shortDate, signed, squadStatus } from "@/lib/format";
 import { Attr, Card, Pct, Score, Stat, Table, td, th } from "../ui";
 import { SettingSelect } from "../controls";
@@ -24,7 +24,7 @@ export default async function SelectiePage() {
   // Diepte per plek: de beste drie kandidaten met 15+ positiekennis.
   const depth = (slot: Slot) =>
     a.squad
-      .filter((p) => slotFamiliarity(p.positions, slot) >= MIN_FAMILIARITY)
+      .filter((p) => eligibleFamiliarity(p.positions, slot) >= MIN_FAMILIARITY)
       .map((p) => ({ p, s: groupScore(p.attributes, a.own.xi.find((x) => x.slot === slot)!.group) }))
       .filter((x) => x.s != null)
       .sort((x, y) => y.s! - x.s!)
@@ -48,8 +48,8 @@ export default async function SelectiePage() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label={`Sterkte beste elf in ${compName}`} value={`${a.ownRank}e`} note={`van ${a.clubs.length} · ${a.competitionReason}`} />
         <Stat label="Gemiddelde positiescore" value={nl(a.own.avgScore, 1)} note={`competitie: ${nl(a.clubs.reduce((s, c) => s + c.avgScore, 0) / a.clubs.length, 1)}`} />
-        <Stat label="Spelers in selectie" value={a.squad.length} note={`${a.squad.filter((p) => p.on_loan).length} gehuurd · ${a.loanedOut.length} verhuurd`} />
-        <Stat label="Grootste gat" value={priorities[0] ? priorities[0].slot : "–"} note={priorities[0] ? `${signed(priorities[0].gainToP75)} doelsaldo bij een top-25%-speler` : "geen duidelijke zwakke plek"} />
+        <Stat label="Eerste elftal" value={a.squad.filter((p) => p.team_slot === 0).length} note={`${a.squad.filter((p) => p.on_loan).length} gehuurd · ${a.loanedOut.length} verhuurd · ${a.squad.filter((p) => p.team_slot !== 0).length} jeugd/reserves`} />
+        <Stat label="Grootste gat" value={priorities[0] ? SLOT_LABEL[priorities[0].slot] : "–"} note={priorities[0] ? `${signed(priorities[0].gainToP75)} doelsaldo bij een top-25%-speler` : "geen duidelijke zwakke plek"} />
       </div>
 
       <Card
@@ -66,8 +66,13 @@ export default async function SelectiePage() {
           <tbody>
             {a.slotComparisons.map((s) => (
               <tr key={s.index}>
-                <td className={`${td} font-medium`}>{s.slot}</td>
-                <td className={td}>{s.mine.player ? <PlayerName p={s.mine.player} /> : <span className="text-[var(--critical)]">niemand met 15+ positiekennis</span>}</td>
+                <td className={`${td} font-medium`}>{SLOT_LABEL[s.slot]}</td>
+                <td className={td}>
+                  {s.mine.player ? <PlayerName p={s.mine.player} /> : <span className="text-[var(--critical)]">niemand met 15+ positiekennis</span>}
+                  {s.mine.player && wingWarning(s.mine.player.positions, s.slot) && (
+                    <span className="ml-1 text-[10px] text-[var(--critical)]" title="Met bal speelt dit slot op het middenveld: daar mist hij positiekennis">{wingWarning(s.mine.player.positions, s.slot)}</span>
+                  )}
+                </td>
                 <td className={td}><Score value={s.mine.score} /></td>
                 <td className={td}><Pct value={s.pct} /></td>
                 <td className={`${td} text-[var(--text-secondary)]`}><Score value={s.median} /></td>
@@ -87,7 +92,7 @@ export default async function SelectiePage() {
             {priorities.slice(0, 5).map((s, i) => (
               <li key={s.index} className="flex flex-wrap items-baseline gap-x-2">
                 <span className="tabular w-5 text-[var(--text-muted)]">{i + 1}.</span>
-                <span className="font-medium">{s.slot} · {GROUP_LABEL[s.group]}</span>
+                <span className="font-medium">{SLOT_LABEL[s.slot]} · {GROUP_LABEL[s.group]}</span>
                 <span className="tabular text-[var(--good)]">{signed(s.gainToP75)} doelsaldo</span>
                 <span className="text-[var(--text-secondary)]">
                   nu {s.mine.player?.name ?? "niemand"} ({s.mine.score != null ? nl(s.mine.score, 1) : "–"}), doel ≥ {nl(s.p75, 1)}
@@ -96,7 +101,7 @@ export default async function SelectiePage() {
             ))}
           </ol>
           <p className="mt-3 text-xs text-[var(--text-muted)]">
-            Elk punt positiescore op {priorities[0].slot} is ongeveer {nl(impactWeight(priorities[0].group), 1)} doelsaldo per seizoen waard. Zoek op Pace en Acceleration{priorities[0].group === "ST" || priorities[0].group === "CB" ? ", en Jumping Reach" : ""}.
+            Elk punt positiescore op {SLOT_LABEL[priorities[0].slot]} is ongeveer {nl(impactWeight(priorities[0].group), 1)} doelsaldo per seizoen waard. Zoek op Pace en Acceleration{priorities[0].group === "ST" || priorities[0].group === "CB" ? ", en Jumping Reach" : ""}.
           </p>
         </Card>
       )}

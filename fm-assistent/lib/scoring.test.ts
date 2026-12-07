@@ -77,3 +77,36 @@ test("best eleven leaves a slot empty when nobody has 15+ familiarity", () => {
   const xi = bestEleven(players, ["GK"]);
   assert.equal(xi[0].player, null);
 });
+
+test("Trinity wing slot needs both M(R) and D/WB(R) familiarity", async () => {
+  const { slotFamiliarity, FORMATIONS, SLOT_LABEL } = await import("./scoring.ts");
+  assert.equal(slotFamiliarity({ mr: 16, dr: 20 }, "MWBR"), 16);
+  assert.equal(slotFamiliarity({ mr: 13, dr: 20 }, "MWBR"), 13); // Joseph: MR 13 -> niet 15+
+  assert.equal(slotFamiliarity({ ml: 15, wbl: 18, dl: 10 }, "MWBL"), 15);
+  assert.equal(slotFamiliarity({ ml: 20, dl: 1 }, "MWBL"), 1); // Mavididi kan niet als back
+  assert.deepEqual(FORMATIONS["3-1-3-3 Trinity"], ["GK", "DC", "DC", "DC", "DM", "MWBR", "MC", "MWBL", "ST", "ST", "ST"]);
+  assert.equal(SLOT_LABEL.MWBR, "M/WB R");
+});
+
+test("best eleven picks a full-back for a Trinity wing slot; the M familiarity is only a warning", async () => {
+  const { bestEleven, wingWarning } = await import("./scoring.ts");
+  const fb = { uid: 1, attributes: flat(14), positions: { dr: 20, mr: 13 } };
+  const winger = { uid: 2, attributes: flat(11), positions: { dr: 1, mr: 20 } };
+  const xi = bestEleven([fb, winger], ["MWBR"]);
+  assert.equal(xi[0].player?.uid, 1);
+  assert.equal(wingWarning(fb.positions, "MWBR"), "MR 13");
+  assert.equal(wingWarning({ dr: 20, mr: 16 }, "MWBR"), null);
+  assert.equal(wingWarning({ dr: 20 }, "DR"), null);
+});
+
+test("natural positions from a scout report fit formation slots", async () => {
+  const { codesFitSlot } = await import("./scoring.ts");
+  assert.equal(codesFitSlot(["DR"], "MWBR"), "ja");
+  assert.equal(codesFitSlot(["WBR", "MR"], "MWBR"), "ja");
+  assert.equal(codesFitSlot(["MR"], "MWBR"), "nee"); // geen back
+  assert.equal(codesFitSlot(["DL"], "MWBL"), "ja");
+  assert.equal(codesFitSlot(["ST"], "ST"), "ja");
+  assert.equal(codesFitSlot(["AMC"], "ST"), "nee");
+  assert.equal(codesFitSlot(["DM", "MC"], "MC"), "ja");
+  assert.equal(codesFitSlot([], "DC"), "onbekend");
+});

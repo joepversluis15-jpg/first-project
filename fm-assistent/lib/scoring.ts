@@ -97,15 +97,16 @@ export function rangeScore(
 
 // ---------------------------------------------------------------- posities en opstellingen
 
-export type Slot = "GK" | "DL" | "DC" | "DR" | "WBL" | "WBR" | "DM" | "MC" | "ML" | "MR" | "AML" | "AMC" | "AMR" | "ST";
+// MWBL/MWBR: wingslot zoals in Trinity, met bal op M(L/R) en zonder bal als back. Vraagt beide.
+export type Slot = "GK" | "DL" | "DC" | "DR" | "WBL" | "WBR" | "MWBL" | "MWBR" | "DM" | "MC" | "ML" | "MR" | "AML" | "AMC" | "AMR" | "ST";
 
 export const SLOT_GROUP: Record<Slot, Group> = {
-  GK: "GK", DC: "CB", DL: "FB", DR: "FB", WBL: "FB", WBR: "FB", DM: "DM", MC: "CM",
+  GK: "GK", DC: "CB", DL: "FB", DR: "FB", WBL: "FB", WBR: "FB", MWBL: "FB", MWBR: "FB", DM: "DM", MC: "CM",
   ML: "W", MR: "W", AML: "W", AMR: "W", AMC: "AMC", ST: "ST",
 };
 
 // Welke positiekennis (fmsave-sleutels) telt voor een plek; de hoogste wint.
-const SLOT_KEYS: Record<Slot, string[]> = {
+const SLOT_KEYS: Record<Exclude<Slot, "MWBL" | "MWBR">, string[]> = {
   GK: ["gk"], DC: ["dc"], DL: ["dl", "wbl"], DR: ["dr", "wbr"], WBL: ["wbl", "dl"], WBR: ["wbr", "dr"],
   DM: ["dm"], MC: ["mc"], ML: ["ml", "aml"], MR: ["mr", "amr"], AML: ["aml", "ml"], AMR: ["amr", "mr"],
   AMC: ["amc"], ST: ["stc"],
@@ -117,6 +118,13 @@ export const FORMATIONS: Record<string, Slot[]> = {
   "4-4-2": ["GK", "DR", "DC", "DC", "DL", "MR", "MC", "MC", "ML", "ST", "ST"],
   "3-2-2-1-2": ["GK", "DC", "DC", "DC", "WBR", "WBL", "DM", "DM", "AMC", "ST", "ST"],
   "3-4-3": ["GK", "DC", "DC", "DC", "WBR", "MC", "MC", "WBL", "AMR", "AML", "ST"],
+  // Trinity 3133: 3-1-3-3 met bal, 5-2-3 zonder bal
+  "3-1-3-3 Trinity": ["GK", "DC", "DC", "DC", "DM", "MWBR", "MC", "MWBL", "ST", "ST", "ST"],
+};
+
+export const SLOT_LABEL: Record<Slot, string> = {
+  GK: "GK", DL: "DL", DC: "DC", DR: "DR", WBL: "WBL", WBR: "WBR", MWBL: "M/WB L", MWBR: "M/WB R",
+  DM: "DM", MC: "MC", ML: "ML", MR: "MR", AML: "AML", AMC: "AMC", AMR: "AMR", ST: "ST",
 };
 export const DEFAULT_FORMATION = "4-2-3-1";
 
@@ -124,7 +132,42 @@ export const MIN_FAMILIARITY = 15;
 
 export function slotFamiliarity(positions: Record<string, number> | null | undefined, slot: Slot): number {
   if (!positions) return 0;
-  return Math.max(...SLOT_KEYS[slot].map((k) => positions[k] ?? 0));
+  const best = (keys: string[]) => Math.max(...keys.map((k) => positions[k] ?? 0));
+  // Wingslot: telt alleen zo goed als de zwakste van de twee posities.
+  if (slot === "MWBR") return Math.min(best(["mr"]), best(["dr", "wbr"]));
+  if (slot === "MWBL") return Math.min(best(["ml"]), best(["dl", "wbl"]));
+  return best(SLOT_KEYS[slot]);
+}
+
+/** Kennis die telt om in de beste elf te mogen staan. Voor een wingslot is dat de back-kant: AI-clubs
+ *  spelen geen Trinity, en ook bij jou is gebrek aan M-kennis een waarschuwing, geen uitsluiting. */
+export function eligibleFamiliarity(positions: Record<string, number> | null | undefined, slot: Slot): number {
+  if (slot === "MWBR") return slotFamiliarity(positions, "DR");
+  if (slot === "MWBL") return slotFamiliarity(positions, "DL");
+  return slotFamiliarity(positions, slot);
+}
+
+// Welke natuurlijke posities (codes uit een scoutingrapport) bij een slot passen. Voor een wingslot
+// telt de back-kant, net als in de beste elf.
+const SLOT_CODES: Record<Slot, string[]> = {
+  GK: ["GK"], DC: ["DC"], DL: ["DL", "WBL"], DR: ["DR", "WBR"], WBL: ["WBL", "DL"], WBR: ["WBR", "DR"],
+  MWBL: ["DL", "WBL"], MWBR: ["DR", "WBR"], DM: ["DM"], MC: ["MC"], ML: ["ML", "AML"], MR: ["MR", "AMR"],
+  AML: ["AML", "ML"], AMR: ["AMR", "MR"], AMC: ["AMC"], ST: ["ST", "STC"],
+};
+
+/** Speelt een gescoute speler van nature op dit slot? "onbekend" als het rapport geen posities noemt. */
+export function codesFitSlot(codes: string[], slot: Slot): "ja" | "nee" | "onbekend" {
+  if (!codes.length) return "onbekend";
+  const up = codes.map((c) => c.toUpperCase());
+  return SLOT_CODES[slot].some((c) => up.includes(c)) ? "ja" : "nee";
+}
+
+/** Waarschuwing als een speler op een wingslot de middenveldkant mist (onder 15). */
+export function wingWarning(positions: Record<string, number> | null | undefined, slot: Slot): string | null {
+  if (slot !== "MWBR" && slot !== "MWBL") return null;
+  const key = slot === "MWBR" ? "mr" : "ml";
+  const v = positions?.[key] ?? 0;
+  return v >= MIN_FAMILIARITY ? null : `${key.toUpperCase()} ${v}`;
 }
 
 const CODE_GROUP: Record<string, Group> = {
@@ -167,7 +210,7 @@ export function bestEleven<P extends Candidate>(players: P[], slots: Slot[]): Xi
   const cost: number[][] = slots.map((slot) => {
     const g = SLOT_GROUP[slot];
     const row = players.map((p) => {
-      if (slotFamiliarity(p.positions, slot) < MIN_FAMILIARITY) return BIG;
+      if (eligibleFamiliarity(p.positions, slot) < MIN_FAMILIARITY) return BIG;
       const s = groupScore(p.attributes, g);
       return s == null ? BIG : -s * impactWeight(g);
     });

@@ -24,9 +24,9 @@ export async function uploadScreenshot(formData: FormData): Promise<UploadResult
     const extracted = await extractScreenshot(new Uint8Array(await file.arrayBuffer()), file.type);
     const players = [];
     for (const p of extracted) {
-      const uid = await matchPlayer(save, p);
-      const status = await saveScouted(save, p, uid);
-      players.push({ name: p.name, status, matched: uid != null });
+      const match = await matchPlayer(save, p);
+      const status = await saveScouted(save, p, match);
+      players.push({ name: match?.name ?? p.name, status, matched: match != null });
     }
     revalidatePath("/scouting");
     return { ok: true, players };

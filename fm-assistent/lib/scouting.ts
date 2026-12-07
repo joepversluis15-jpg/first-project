@@ -3,6 +3,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { supabaseAdmin } from "./supabase/admin";
 import type { Save } from "./fm";
+import { fold, namesClose } from "./names";
 
 // Model via de Vercel AI Gateway (AI_GATEWAY_API_KEY lokaal, OIDC op Vercel). Gemini 2.5 Flash valt
 // onder het gratis maandtegoed (getest op 7 dec 2026), leest screenshots goed en kost ~0,1 cent per stuk.
@@ -34,7 +35,7 @@ const scoutedSchema = z.object({
       position_text: z.string().nullable().describe("Positie zoals FM hem toont, bv. 'AM (RL), ST (C)'"),
       ca_stars: z.number().nullable().describe("Huidige-vaardigheid-sterren, 0 tot 5 in stappen van 0,5"),
       pa_stars: z.number().nullable().describe("Potentiële-vaardigheid-sterren, 0 tot 5 in stappen van 0,5"),
-      recommendation: z.string().nullable().describe("Beoordeling of aanbeveling van de scout, bv. 'A', 'B+', 'C'"),
+      recommendation: z.string().nullable().describe("Alleen de letterbeoordeling van de scout (A t/m E, eventueel met + of -). Statuslabels zoals 'Sct', 'Inj', 'Wnt', 'Lst' zijn géén beoordeling: dan null."),
       knowledge: z.number().int().nullable().describe("Kennisniveau in procenten, 0-100"),
       attributes: z
         .array(z.object({ key: z.enum(ATTR_KEYS), min: z.number().int(), max: z.number().int() }))
@@ -51,6 +52,7 @@ export type ExtractedPlayer = z.infer<typeof scoutedSchema>["players"][number];
 
 const PROMPT = `Dit is een screenshot uit Football Manager 27: een scoutingrapport, spelersprofiel, shortlist of zoeklijst.
 Lees elke speler die in beeld staat uit. Neem alleen over wat zichtbaar is; verzin niets.
+- Namen en clubs letterlijk overnemen, inclusief accenten en speciale tekens (é, í, ñ, ç, ø …).
 - Attributen: gebruik de Engelse namen uit FM als sleutel (bijv. "Jumping Reach" -> jumping_reach, "Off the Ball" -> off_the_ball, "Work Rate" -> work_rate, "1v1"/"One on Ones" -> one_on_ones).
   Een verborgen of onbekend attribuut ("-", "?", leeg of grijs zonder getal) laat je weg. Een bereik als "11-14" is min 11, max 14.
 - Sterren: tel halve sterren mee (bijv. 3,5). Huidige en potentiële vaardigheid apart.
@@ -73,7 +75,10 @@ export async function extractScreenshot(image: Uint8Array, mediaType: string): P
     const { output, usage } = await generateText({
       model: MODEL,
       output: Output.object({ schema: scoutedSchema }),
-      maxOutputTokens: 8000,
+      // Een lijst van 13 spelers is ~4.000 tokens JSON. Gemini "dacht" eerst 6.000+ tokens na en liep
+      // dan tegen de grens, waardoor het antwoord halverwege stopte. Overtypen vraagt geen nadenken.
+      maxOutputTokens: 32000,
+      providerOptions: { google: { thinkingConfig: { thinkingBudget: 0 } } },
       messages: [
         {
           role: "user",
@@ -97,13 +102,18 @@ export async function extractScreenshot(image: Uint8Array, mediaType: string): P
 
 // ---------------------------------------------------------------- koppelen aan de save
 
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+export type Candidate = { uid: number; name: string; club_name: string | null; age: number | null };
 
-type Candidate = { uid: number; name: string; club_name: string | null; age: number | null };
+/** Alleen een echte scoutbeoordeling (A-E met eventueel + of -); statuslabels als "Sct" of "Inj" niet. */
+export function cleanGrade(g: string | null): string | null {
+  const t = g?.trim().toUpperCase().replace("−", "-") ?? "";
+  return /^[A-E][+-]?$/.test(t) ? t : null;
+}
 
 /** Zoekt de speler in de save op naam, en bij twijfel op club en leeftijd. */
-export async function matchPlayer(save: Save, p: ExtractedPlayer): Promise<number | null> {
-  const parts = p.name.replace(/\./g, " ").split(/\s+/).filter((x) => x.length > 1);
+export async function matchPlayer(save: Save, p: ExtractedPlayer): Promise<Candidate | null> {
+  // Lijstweergaven kappen namen af ("Josh Stephe..."): de puntjes tellen niet mee.
+  const parts = p.name.replace(/[.…]/g, " ").split(/\s+/).filter((x) => x.length > 1);
   const last = parts.at(-1);
   if (!last) return null;
   const { data, error } = await supabaseAdmin()
@@ -128,9 +138,28 @@ export async function matchPlayer(save: Save, p: ExtractedPlayer): Promise<numbe
   };
   const ranked = cands.map((c) => ({ c, s: score(c) })).sort((a, b) => b.s - a.s);
   const [best, second] = ranked;
-  if (!best || best.s < 5) return null; // te onzeker
-  if (second && second.s === best.s) return null; // twee even goede kandidaten
-  return best.c.uid;
+  if (best && best.s >= 5 && !(second && second.s === best.s)) return best.c;
+  return matchByClub(save, p); // naam niet (eenduidig) gevonden
+}
+
+/**
+ * Terugval als de naam niet letterlijk klopt, bv. "Chrif" voor "Chérif": zoek binnen dezelfde club
+ * en leeftijd naar een naam met hooguit 2 tekens verschil. Alleen bij precies één kandidaat.
+ */
+async function matchByClub(save: Save, p: ExtractedPlayer): Promise<Candidate | null> {
+  const clubWord = (p.club ?? "").split(/\s+/).map((w) => w.replace(/[^\p{L}]/gu, "")).find((w) => w.length >= 4);
+  if (!clubWord || p.age == null) return null;
+  const { data, error } = await supabaseAdmin()
+    .from("fm_players")
+    .select("uid,name,club_name,age")
+    .eq("sync_id", save.current_sync_id!)
+    .ilike("club_name", `%${clubWord.slice(0, 4)}%`)
+    .gte("age", p.age - 1)
+    .lte("age", p.age + 1)
+    .limit(300);
+  if (error) throw new Error(error.message);
+  const hits = ((data ?? []) as Candidate[]).filter((c) => namesClose(c.name, p.name));
+  return hits.length === 1 ? hits[0] : null;
 }
 
 // ---------------------------------------------------------------- opslaan
@@ -145,8 +174,9 @@ type Row = {
 };
 
 /** Slaat een uitgelezen speler op. Een bestaand rapport wordt aangevuld, niet overschreven. */
-export async function saveScouted(save: Save, p: ExtractedPlayer, uid: number | null): Promise<"nieuw" | "bijgewerkt"> {
+export async function saveScouted(save: Save, p: ExtractedPlayer, match: Candidate | null): Promise<"nieuw" | "bijgewerkt"> {
   const db = supabaseAdmin();
+  const uid = match?.uid ?? null;
   let existing: Row | null = null;
   if (uid != null) {
     const { data } = await db.from("fm_scouted").select("*").eq("save_id", save.id).eq("player_uid", uid).maybeSingle();
@@ -159,8 +189,9 @@ export async function saveScouted(save: Save, p: ExtractedPlayer, uid: number | 
 
   const attrs = Object.fromEntries(p.attributes.map((a) => [a.key, { min: Math.min(a.min, a.max), max: Math.max(a.min, a.max) }]));
   const fields = {
-    name: p.name, club_name: p.club, age: p.age, nationality: p.nationality,
-    position: p.position_text, ca_stars: p.ca_stars, pa_stars: p.pa_stars, recommendation: p.recommendation,
+    // Gekoppeld: volledige naam en club uit de save (geen kwaliteitsgegevens, wel leesbaarder).
+    name: match?.name ?? p.name, club_name: match?.club_name ?? p.club, age: p.age, nationality: p.nationality,
+    position: p.position_text, ca_stars: p.ca_stars, pa_stars: p.pa_stars, recommendation: cleanGrade(p.recommendation),
     knowledge: p.knowledge, value_text: p.value_text, asking_text: p.asking_text, wage_text: p.wage_text,
     contract_text: p.contract_text, notes: p.notes,
   };
