@@ -1,8 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isLocalHost, localMode } from "./lib/local";
 
 // Keeps the Supabase login session fresh and sends visitors without a session to /login.
 export async function proxy(request: NextRequest) {
+  if (localMode()) {
+    if (!isLocalHost(request.headers.get("host"))) return new NextResponse("Alleen bereikbaar op deze pc.", { status: 403 });
+    return NextResponse.next();
+  }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

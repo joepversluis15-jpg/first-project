@@ -10,7 +10,14 @@ Next.js + Supabase, net als het Garmin-dashboard.
 - `app/`: de website. Rekenregels staan in `lib/scoring.ts` (met tests).
 - `supabase/migrations/`: het databaseschema (tabellen `fm_*`, RLS aan, alleen de server kan erbij).
 
-## Sync draaien (op de pc waar FM op staat)
+## Starten (alleen op deze pc)
+
+Dubbelklik `start-fm.cmd`. Dat start de sync in een eigen venster, de website op
+http://127.0.0.1:3000 en opent je browser. Met `FM_LOCAL_ONLY=1` in `.env.local` is er geen inlog
+nodig: de site luistert alleen op 127.0.0.1 en weigert verzoeken van andere adressen. Op Vercel
+werkt die modus nooit; daar geldt de gewone inloglink.
+
+## Sync los draaien
 
 Eenmalig: `sync/.env` aanmaken op basis van `sync/.env.example`.
 

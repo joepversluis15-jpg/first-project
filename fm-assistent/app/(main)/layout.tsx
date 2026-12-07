@@ -2,6 +2,7 @@ import { requireOwner } from "@/lib/auth";
 import { activeSave, listSaves } from "@/lib/fm";
 import { shortDate } from "@/lib/format";
 import { logout } from "../actions";
+import { localMode } from "@/lib/local";
 import { Nav } from "./nav";
 import { SaveSelect } from "./controls";
 
@@ -24,9 +25,11 @@ export default async function MainLayout({ children }: LayoutProps<"/">) {
         <div className="flex flex-wrap items-center gap-2">
           <Nav />
           {save && <SaveSelect saves={saves.map((s) => ({ id: s.id, name: s.name }))} current={save.id} />}
-          <form action={logout}>
-            <button className="px-1 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Uitloggen</button>
-          </form>
+          {!localMode() && (
+            <form action={logout}>
+              <button className="px-1 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Uitloggen</button>
+            </form>
+            )}
         </div>
       </header>
       {save ? children : (
