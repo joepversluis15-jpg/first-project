@@ -12,8 +12,11 @@ Next.js + Supabase, net als het Garmin-dashboard.
 
 ## Starten (alleen op deze pc)
 
-Dubbelklik `start-fm.cmd`. Dat start de sync in een eigen venster, de website op
-http://127.0.0.1:3000 en opent je browser. Met `FM_LOCAL_ONLY=1` in `.env.local` is er geen inlog
+Dubbelklik de snelkoppeling **FM Assistent** op het bureaublad (of `start-fm.cmd`). Het script
+(`start-fm.ps1`) start wat nog niet draait: de sync en de website op http://127.0.0.1:3000, elk in
+een eigen geminimaliseerd venster. Het opent de browser pas als de site klaar is. Draait alles al,
+dan gaat alleen de browser open; nog een keer dubbelklikken is dus veilig. Stoppen: sluit de vensters
+"FM Assistent website" en "FM Assistent sync". Met `FM_LOCAL_ONLY=1` in `.env.local` is er geen inlog
 nodig: de site luistert alleen op 127.0.0.1 en weigert verzoeken van andere adressen. Op Vercel
 werkt die modus nooit; daar geldt de gewone inloglink.
 
