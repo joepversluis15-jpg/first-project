@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { supabaseAdmin } from "./supabase/admin";
+import type { HistoryRow } from "./history";
 import {
   DEFAULT_FORMATION,
   FORMATIONS,
@@ -284,4 +285,27 @@ export function bestGroup(p: Player): { group: Group; score: number } | null {
     if (s != null && (!best || s > best.score)) best = { group: g, score: s };
   }
   return best;
+}
+
+// ---------------------------------------------------------------- geschiedenis
+
+/** Alle momentopnamen van één speler in deze save (save en scouting), plus zijn huidige rij als die er is. */
+export async function playerHistory(save: Save, uid: number) {
+  const db = supabaseAdmin();
+  const [hist, now] = await Promise.all([
+    db.from("fm_player_history")
+      .select("source,in_game_date,name,club_name,age,ca,pa,attributes")
+      .eq("save_id", save.id).eq("player_uid", uid).order("in_game_date"),
+    db.from("fm_players")
+      .select("uid,name,club_name,club_uid,loan_parent_club_uid,age,natural_positions")
+      .eq("sync_id", save.current_sync_id!).eq("uid", uid).maybeSingle(),
+  ]);
+  if (hist.error) throw new Error(hist.error.message);
+  if (now.error) throw new Error(now.error.message);
+  const current = now.data as {
+    uid: number; name: string; club_name: string | null; club_uid: number | null;
+    loan_parent_club_uid: number | null; age: number | null; natural_positions: string[] | null;
+  } | null;
+  const own = !!current && (current.club_uid === save.managed_club_uid || current.loan_parent_club_uid === save.managed_club_uid);
+  return { rows: (hist.data ?? []) as HistoryRow[], current, own };
 }

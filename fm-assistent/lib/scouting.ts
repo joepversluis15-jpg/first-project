@@ -4,6 +4,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "./supabase/admin";
 import type { Save } from "./fm";
 import { fold, namesClose } from "./names";
+import { ATTR_KEYS } from "./attributes";
 
 // Model via de Vercel AI Gateway (AI_GATEWAY_API_KEY lokaal, OIDC op Vercel). Gemini 2.5 Flash valt
 // onder het gratis maandtegoed (getest op 7 dec 2026), leest screenshots goed en kost ~0,1 cent per stuk.
@@ -12,15 +13,6 @@ const MODEL = process.env.AI_VISION_MODEL || "google/gemini-2.5-flash";
 // Extra rem bovenop het gratis tegoed: nooit meer dan dit aantal screenshots per 24 uur.
 const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT || 150);
 
-export const ATTR_KEYS = [
-  "crossing", "dribbling", "finishing", "first_touch", "free_kick_taking", "heading", "long_shots",
-  "long_throws", "marking", "passing", "penalty_taking", "tackling", "technique", "aggression",
-  "anticipation", "bravery", "composure", "concentration", "decisions", "determination", "flair",
-  "leadership", "off_the_ball", "positioning", "teamwork", "vision", "work_rate", "acceleration",
-  "agility", "balance", "jumping_reach", "natural_fitness", "pace", "stamina", "strength",
-  "aerial_reach", "command_of_area", "communication", "eccentricity", "handling", "kicking",
-  "one_on_ones", "punching", "reflexes", "rushing_out", "throwing", "corners",
-] as const;
 
 const POSITION_CODES = ["GK", "DC", "DL", "DR", "WBL", "WBR", "DM", "MC", "ML", "MR", "AMC", "AML", "AMR", "ST"] as const;
 
@@ -201,19 +193,40 @@ export async function saveScouted(save: Save, p: ExtractedPlayer, match: Candida
     const merged: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(fields)) merged[k] = keep(v, existing[k]);
     const prevExtra = (existing.extra as { positions?: string[] } | null) ?? {};
+    const allAttrs = { ...existing.attributes, ...attrs };
+    const linked = uid ?? existing.player_uid;
     const { error } = await db.from("fm_scouted").update({
       ...merged,
-      player_uid: uid ?? existing.player_uid,
-      attributes: { ...existing.attributes, ...attrs },
+      player_uid: linked,
+      attributes: allAttrs,
       extra: { ...prevExtra, positions: p.positions.length ? p.positions : prevExtra.positions ?? [] },
       updated_at: new Date().toISOString(),
     }).eq("id", existing.id);
     if (error) throw new Error(error.message);
+    await saveScoutHistory(save, linked, merged as typeof fields, allAttrs);
     return "bijgewerkt";
   }
   const { error } = await db.from("fm_scouted").insert({
     save_id: save.id, player_uid: uid, ...fields, attributes: attrs, extra: { positions: p.positions },
   });
   if (error) throw new Error(error.message);
+  await saveScoutHistory(save, uid, fields, attrs);
   return "nieuw";
+}
+
+/**
+ * Momentopname van wat de scouts op deze in-game datum weten. Alleen voor spelers die aan de save
+ * gekoppeld zijn; een tweede scan op dezelfde datum overschrijft de eerste.
+ */
+async function saveScoutHistory(
+  save: Save, uid: number | null,
+  f: { name: string; club_name: string | null; age: number | null },
+  attributes: Record<string, { min: number; max: number }>,
+) {
+  if (uid == null || !save.in_game_date) return;
+  const { error } = await supabaseAdmin().from("fm_player_history").upsert({
+    save_id: save.id, player_uid: uid, source: "scout", in_game_date: save.in_game_date,
+    recorded_at: new Date().toISOString(), name: f.name, club_name: f.club_name, age: f.age, attributes,
+  });
+  if (error) throw new Error(error.message);
 }

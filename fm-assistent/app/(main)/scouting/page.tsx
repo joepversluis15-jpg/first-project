@@ -180,6 +180,9 @@ export default async function ScoutingPage({ searchParams }: PageProps<"/scoutin
                       <summary className="cursor-pointer">
                         <span className="font-medium">{s.name}</span>
                         <span className="ml-1 text-xs text-[var(--text-muted)]">{s.club_name}</span>
+                        {s.player_uid != null && (
+                          <Link href={`/speler/${s.player_uid}`} className="ml-2 text-xs text-[var(--accent)] hover:underline">verloop</Link>
+                        )}
                       </summary>
                       <Details s={s} ratings={ratings} starter={starter} highlight={view?.slot ?? null} />
                     </details>

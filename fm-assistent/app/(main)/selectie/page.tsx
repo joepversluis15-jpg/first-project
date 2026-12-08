@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { activeSave, analyze, bestGroup, competitionName, type Player } from "@/lib/fm";
 import { FORMATIONS, GROUP_LABEL, SLOT_LABEL, impactWeight, percentile, eligibleFamiliarity, wingWarning, MIN_FAMILIARITY, groupScore, type Slot } from "@/lib/scoring";
 import { money, nl, pct10k, shortDate, signed, squadStatus } from "@/lib/format";
@@ -146,7 +147,7 @@ export default async function SelectiePage() {
 function PlayerName({ p }: { p: Player }) {
   return (
     <span>
-      {p.name}
+      <Link href={`/speler/${p.uid}`} className="hover:text-[var(--accent)] hover:underline">{p.name}</Link>
       {p.on_loan && <span className="ml-1 rounded bg-[var(--surface-2)] px-1 text-[10px] text-[var(--text-secondary)]">huur {p.loan_parent_club_name}</span>}
       {p.personality && p.personality.pressure <= 5 && <span className="ml-1 text-[10px] text-[var(--critical)]" title="Lage Pressure kost ~0,15 xPts per wedstrijd">pressure {p.personality.pressure}</span>}
     </span>

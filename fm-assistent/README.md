@@ -49,5 +49,9 @@ npm test        # rekenregels
 - **Beste elf**: optimale verdeling over de formatie, alleen spelers met positiekennis 15+.
 - **Doelsaldo**: scoreverschil x som van de positiegewichten. Een grove schatting, geschikt voor de
   rangorde, niet als voorspelling.
+- **Geschiedenis per speler** (`/speler/<uid>`, klik op een naam): elke sync legt je eigen spelers vast
+  (exact, tabel `fm_player_history`, bron `save`), elke scan een gescoute speler (bereik, bron `scout`).
+  Eén momentopname per speler per in-game datum. Scores worden bij het tonen uitgerekend, dus een
+  nieuwe weging geldt ook voor het verleden.
 - **Scouting**: alleen wat je scouts zien (screenshots). Echte attributen uit de save worden alleen
   gebruikt voor je eigen selectie en voor clubtotalen in de competitievergelijking.

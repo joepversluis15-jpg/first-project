@@ -308,7 +308,36 @@ def upload(db: Supabase, save_id: str, data: dict) -> int:
         "ok": True, "finished_at": datetime.now(timezone.utc).isoformat(),
         "player_count": len(data["players"]), "read_seconds": data["seconds"],
     })
+    try:
+        n = write_history(db, save_id, data)
+        log(f"  Geschiedenis: {n} eigen spelers")
+    except Exception as e:  # noqa: BLE001 -- de sync zelf is al gelukt
+        log(f"  Geschiedenis niet opgeslagen: {e}")
     return len(data["players"])
+
+
+def own_history_rows(save_id: str, data: dict) -> list[dict]:
+    """Momentopname van je eigen spelers (ook verhuurde): één rij per speler per in-game datum."""
+    meta = data["save"]
+    club, day = meta["managed_club_uid"], meta["in_game_date"]
+    if not day:
+        return []
+    now = datetime.now(timezone.utc).isoformat()
+    return [
+        {
+            "save_id": save_id, "player_uid": p["uid"], "source": "save", "in_game_date": day, "recorded_at": now,
+            "name": p["name"], "club_name": p.get("club_name"), "age": p.get("age"),
+            "ca": p.get("ca"), "pa": p.get("pa"), "attributes": p.get("attributes") or {},
+        }
+        for p in data["players"]
+        if p.get("attributes") and (p.get("club_uid") == club or p.get("loan_parent_club_uid") == club)
+    ]
+
+
+def write_history(db: Supabase, save_id: str, data: dict) -> int:
+    rows = own_history_rows(save_id, data)
+    db.insert("fm_player_history", rows, upsert=True)  # zelfde dag opnieuw gesynct: overschrijven
+    return len(rows)
 
 
 def sync_file(path: Path, db: Supabase | None) -> None:
