@@ -17,7 +17,7 @@ type ScoutedRow = {
   asking_text: string | null; wage_text: string | null; contract_text: string | null; notes: string | null;
   updated_at: string; extra: { positions?: string[] };
 };
-type SaveInfo = { uid: number; club_uid: number | null; reputation_current: number | null; contract_end: string | null; transfer_value: number | null; age: number | null; natural_positions: string[] | null };
+type SaveInfo = { uid: number; club_uid: number | null; club_name: string | null; reputation_current: number | null; contract_end: string | null; transfer_value: number | null; age: number | null; natural_positions: string[] | null };
 
 /** Score en winst van één speler op één plek in je tactiek. */
 type SlotRating = {
@@ -60,7 +60,7 @@ export default async function ScoutingPage({ searchParams }: PageProps<"/scoutin
   const uids = scouted.map((s) => s.player_uid).filter((u): u is number => u != null);
   const info = new Map<number, SaveInfo>();
   if (uids.length) {
-    const { data } = await db.from("fm_players").select("uid,club_uid,reputation_current,contract_end,transfer_value,age,natural_positions").eq("sync_id", save.current_sync_id!).in("uid", uids);
+    const { data } = await db.from("fm_players").select("uid,club_uid,club_name,reputation_current,contract_end,transfer_value,age,natural_positions").eq("sync_id", save.current_sync_id!).in("uid", uids);
     for (const r of (data ?? []) as SaveInfo[]) info.set(r.uid, r);
   }
 
@@ -179,7 +179,7 @@ export default async function ScoutingPage({ searchParams }: PageProps<"/scoutin
                     <details>
                       <summary className="cursor-pointer">
                         <span className="font-medium">{s.name}</span>
-                        <span className="ml-1 text-xs text-[var(--text-muted)]">{s.club_name}</span>
+                        <span className="ml-1 text-xs text-[var(--text-muted)]">{si?.club_name ?? s.club_name}</span>
                         {s.player_uid != null && (
                           <Link href={`/speler/${s.player_uid}`} className="ml-2 text-xs text-[var(--accent)] hover:underline">verloop</Link>
                         )}

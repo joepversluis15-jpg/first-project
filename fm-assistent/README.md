@@ -56,5 +56,8 @@ npm test        # rekenregels
 - **Vergelijk** (`/vergelijk`): een eigen speler (save) tegenover een gescoute speler van een club in je
   vergelijkingscompetitie (scoutingrapport, met bereik). Plus de beste gescoute alternatieven op die positie.
   Van de andere speler komen alleen club, posities, salaris, contract en waarde uit de save.
+- **Grafieken** (`/grafieken`): positiescore en Pace + Acceleration per positie, en positiescore tegenover
+  salaris met trendlijn (vanaf 5 spelers). Eigen selectie (exact) en gescoute spelers (bereik); de
+  stippellijn per positie is de mediaan van de basisspelers in de competitie. Klik op een punt voor het verloop.
 - **Scouting**: alleen wat je scouts zien (screenshots). Echte attributen uit de save worden alleen
   gebruikt voor je eigen selectie en voor clubtotalen in de competitievergelijking.
