@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/selectie", label: "Selectie" },
   { href: "/competitie", label: "Competitie" },
   { href: "/scouting", label: "Scouting" },
+  { href: "/vergelijk", label: "Vergelijk" },
 ];
 
 export function Nav() {

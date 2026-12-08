@@ -309,3 +309,51 @@ export async function playerHistory(save: Save, uid: number) {
   const own = !!current && (current.club_uid === save.managed_club_uid || current.loan_parent_club_uid === save.managed_club_uid);
   return { rows: (hist.data ?? []) as HistoryRow[], current, own };
 }
+
+// ---------------------------------------------------------------- gescoute spelers
+
+export type ScoutedPlayer = {
+  player_uid: number; name: string; club_name: string | null; age: number | null; knowledge: number | null;
+  recommendation: string | null; attributes: Record<string, { min: number; max: number }>; value_text: string | null;
+  wage_text: string | null; contract_text: string | null; extra: { positions?: string[] } | null;
+};
+/** Alleen niet-kwaliteitsinfo uit de save, nooit attributen van spelers van andere clubs. */
+export type ScoutSaveInfo = {
+  uid: number; club_uid: number | null; club_name: string | null; age: number | null;
+  natural_positions: string[] | null; wage: number | null; contract_end: string | null; transfer_value: number | null;
+};
+
+/**
+ * Gescoute spelers die aan de save gekoppeld zijn, met hun huidige club en posities uit de save.
+ * club: de huidige club (het rapport kan van voor een transfer zijn). codes: posities uit het
+ * rapport, anders uit de save. inCompetition: speelt bij een club in de vergelijkingscompetitie
+ * (niet bij jou).
+ */
+export async function scoutedWithInfo(save: Save, competition: Competition) {
+  const db = supabaseAdmin();
+  const { data, error } = await db.from("fm_scouted")
+    .select("player_uid,name,club_name,age,knowledge,recommendation,attributes,value_text,wage_text,contract_text,extra")
+    .eq("save_id", save.id).not("player_uid", "is", null);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as ScoutedPlayer[];
+  const info = new Map<number, ScoutSaveInfo>();
+  if (rows.length) {
+    const { data: p, error: e2 } = await db.from("fm_players")
+      .select("uid,club_uid,club_name,age,natural_positions,wage,contract_end,transfer_value")
+      .eq("sync_id", save.current_sync_id!).in("uid", rows.map((s) => s.player_uid));
+    if (e2) throw new Error(e2.message);
+    for (const r of (p ?? []) as ScoutSaveInfo[]) info.set(r.uid, r);
+  }
+  const clubs = new Set(competition.standings.map((s) => s.club_uid));
+  clubs.delete(save.managed_club_uid);
+  return rows.map((s) => {
+    const i = info.get(s.player_uid) ?? null;
+    return {
+      ...s,
+      info: i,
+      club: i?.club_name ?? s.club_name,
+      codes: s.extra?.positions?.length ? s.extra.positions : i?.natural_positions ?? [],
+      inCompetition: i?.club_uid != null && clubs.has(i.club_uid),
+    };
+  });
+}

@@ -36,6 +36,10 @@ export default async function SpelerPage({ params }: PageProps<"/speler/[uid]">)
           {[current?.club_name ?? latest?.club_name, current?.age != null ? `${current.age} jaar` : null, current?.natural_positions?.join(", ")]
             .filter(Boolean).join(" · ")}
           {" · "}{own ? "eigen speler: exacte attributen uit de save" : "gescout: attributen zoals je scouts ze zien"}
+          {" · "}
+          <Link href={own ? `/vergelijk?a=${uid}` : `/vergelijk?b=${uid}`} className="text-[var(--accent)] hover:underline">
+            vergelijken
+          </Link>
         </p>
       </div>
 

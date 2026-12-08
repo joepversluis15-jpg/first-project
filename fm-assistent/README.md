@@ -53,5 +53,8 @@ npm test        # rekenregels
   (exact, tabel `fm_player_history`, bron `save`), elke scan een gescoute speler (bereik, bron `scout`).
   Eén momentopname per speler per in-game datum. Scores worden bij het tonen uitgerekend, dus een
   nieuwe weging geldt ook voor het verleden.
+- **Vergelijk** (`/vergelijk`): een eigen speler (save) tegenover een gescoute speler van een club in je
+  vergelijkingscompetitie (scoutingrapport, met bereik). Plus de beste gescoute alternatieven op die positie.
+  Van de andere speler komen alleen club, posities, salaris, contract en waarde uit de save.
 - **Scouting**: alleen wat je scouts zien (screenshots). Echte attributen uit de save worden alleen
   gebruikt voor je eigen selectie en voor clubtotalen in de competitievergelijking.
