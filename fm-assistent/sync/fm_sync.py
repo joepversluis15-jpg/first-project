@@ -89,6 +89,78 @@ def is_men(club) -> bool:
     return club.gender is not None and club.gender.raw == 0
 
 
+STANDING_KEYS = ("played", "won", "drawn", "lost", "goals_for", "goals_against", "points")
+
+
+def pick_competitions(tables, fixtures, clubs: dict, nation: int, managed_uid: int) -> list[dict]:
+    """Alle divisies (18-26 herenclubs) in het land van je club, één rij per competitie.
+
+    FM bewaart soms een oude tabel naast de nieuwe, en in de voorbereiding (juli) is er nog geen
+    tabel. Daarom bepaalt het speelschema van het huidige seizoen welke clubs in een divisie zitten;
+    een tabel telt alleen als hij daarbij past. Zonder passende tabel rekenen we de stand uit de
+    gespeelde wedstrijden (in de voorbereiding: alles 0). Van dubbele tabellen houden we er één.
+    """
+
+    def domestic(uids) -> bool:
+        if not 18 <= len(uids) <= 26:
+            return False
+        members = [clubs.get(u) for u in uids]
+        return all(c and is_men(c) and c.nation_id == nation for c in members)
+
+    # Clubs per competitie in het huidige seizoen: het laatste seizoen waarin jouw club speelt.
+    per_season: dict[tuple[int, int], set[int]] = {}
+    own_seasons = set()
+    for f in fixtures:
+        if f.competition_id is None or f.season_start_year is None or f.home_team_slot or f.away_team_slot:
+            continue
+        key = (f.competition_id, f.season_start_year)
+        per_season.setdefault(key, set()).update((f.home_club_uid, f.away_club_uid))
+        if managed_uid in (f.home_club_uid, f.away_club_uid):
+            own_seasons.add(f.season_start_year)
+    season = max(own_seasons, default=None)
+    current = {c: uids for (c, s), uids in per_season.items() if s == season and domestic(uids)}
+
+    def as_rows(tb) -> list[dict]:
+        return [{"position": r.position, "club_uid": r.club_uid, **{k: getattr(r, k) for k in STANDING_KEYS}} for r in tb.rows]
+
+    best: dict[int, tuple[int, list[dict]]] = {}
+    for tb in tables:
+        uids = {r.club_uid for r in tb.rows}
+        if tb.competition_id is None or not domestic(uids):
+            continue
+        want = current.get(tb.competition_id)
+        if want is not None and want != uids:
+            continue  # tabel van vorig seizoen
+        if tb.competition_id not in best or len(uids) > best[tb.competition_id][0]:
+            best[tb.competition_id] = (len(uids), as_rows(tb))
+
+    comps = {cid: rows for cid, (_, rows) in best.items()}
+    for cid, uids in current.items():
+        if cid not in comps:
+            comps[cid] = standings_from_fixtures(cid, season, uids, fixtures, clubs)
+    return [{"competition_id": cid, "nation_id": nation, "standings": rows} for cid, rows in comps.items()]
+
+
+def standings_from_fixtures(cid: int, season: int, uids: set[int], fixtures, clubs: dict) -> list[dict]:
+    st = {u: dict.fromkeys(STANDING_KEYS, 0) for u in uids}
+    for f in fixtures:
+        if f.competition_id != cid or f.season_start_year != season or not f.played:
+            continue
+        if f.home_team_slot or f.away_team_slot or f.home_club_uid not in st or f.away_club_uid not in st:
+            continue
+        for me, gf, ga in ((f.home_club_uid, f.home_goals, f.away_goals), (f.away_club_uid, f.away_goals, f.home_goals)):
+            r = st[me]
+            res = "won" if gf > ga else "drawn" if gf == ga else "lost"
+            r["played"] += 1
+            r["goals_for"] += gf
+            r["goals_against"] += ga
+            r[res] += 1
+            r["points"] += {"won": 3, "drawn": 1, "lost": 0}[res]
+    order = sorted(uids, key=lambda u: (-st[u]["points"], st[u]["goals_against"] - st[u]["goals_for"],
+                                        -st[u]["goals_for"], clubs[u].short_name or ""))
+    return [{"position": i + 1, "club_uid": u, **st[u]} for i, u in enumerate(order)]
+
+
 def extract(path: Path) -> dict:
     """Alle data die de site nodig heeft, uit één save."""
     t0 = time.time()
@@ -104,26 +176,7 @@ def extract(path: Path) -> dict:
         home_nation = clubs[mc.club_uid].nation_id
 
         # Competities: alle divisies (18-26 clubs) van herenteams in het land van je club.
-        competitions = []
-        for tb in s.league_tables():
-            rows = tb.rows
-            if tb.competition_id is None or not 18 <= len(rows) <= 26:
-                continue
-            members = [clubs.get(r.club_uid) for r in rows]
-            if not all(c and is_men(c) and c.nation_id == home_nation for c in members):
-                continue
-            competitions.append({
-                "competition_id": tb.competition_id,
-                "nation_id": home_nation,
-                "standings": [
-                    {
-                        "position": r.position, "club_uid": r.club_uid, "played": r.played,
-                        "won": r.won, "drawn": r.drawn, "lost": r.lost,
-                        "goals_for": r.goals_for, "goals_against": r.goals_against, "points": r.points,
-                    }
-                    for r in rows
-                ],
-            })
+        competitions = pick_competitions(s.league_tables(), s.fixtures(), clubs, home_nation, mc.club_uid)
 
         # Volledige attributen alleen voor je eigen spelers en de clubs in die competities (voor de
         # vergelijking). Van alle andere spelers alleen wat nodig is om een scoutingrapport aan een

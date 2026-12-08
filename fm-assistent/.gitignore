@@ -8,3 +8,4 @@ sync/dump.json
 *.tsbuildinfo
 next-env.d.ts
 !sync/.env.example
+__pycache__/

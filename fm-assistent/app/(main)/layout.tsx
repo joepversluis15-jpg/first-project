@@ -3,12 +3,16 @@ import { activeSave, listSaves } from "@/lib/fm";
 import { shortDate } from "@/lib/format";
 import { logout } from "../actions";
 import { localMode } from "@/lib/local";
+import { unsyncedSaveTime } from "@/lib/sync-status";
 import { Nav } from "./nav";
 import { SaveSelect } from "./controls";
 
 export default async function MainLayout({ children }: LayoutProps<"/">) {
   await requireOwner();
   const [saves, save] = await Promise.all([listSaves(), activeSave()]);
+  const unsynced = save ? await unsyncedSaveTime(save.name, save.synced_at) : null;
+  const when = (d: Date | string) =>
+    new Date(d).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Amsterdam" });
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-5 sm:py-8">
@@ -18,10 +22,17 @@ export default async function MainLayout({ children }: LayoutProps<"/">) {
           {save && (
             <p className="text-xs text-[var(--text-muted)]">
               In-game {shortDate(save.in_game_date)} · gesynct{" "}
-              {save.synced_at ? new Date(save.synced_at).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Amsterdam" }) : "nooit"}
+              {save.synced_at ? when(save.synced_at) : "nooit"}
             </p>
           )}
         </div>
+        {unsynced && (
+          <p className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+            Je save van {when(unsynced)} staat nog niet in de database. Draait het venster{" "}
+            <strong>FM Assistent sync</strong> niet meer? Dubbelklik dan <code>sync\start-sync.cmd</code>, of start{" "}
+            <code>start-fm.cmd</code> opnieuw.
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <Nav />
           {save && <SaveSelect saves={saves.map((s) => ({ id: s.id, name: s.name }))} current={save.id} />}
