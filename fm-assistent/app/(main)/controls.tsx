@@ -1,7 +1,29 @@
 "use client";
 
-import { useTransition } from "react";
-import { chooseSave, setSetting } from "./actions";
+import { useState, useTransition } from "react";
+import { chooseSave, setSetting, syncNow } from "./actions";
+
+export function SyncButton() {
+  const [pending, start] = useTransition();
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  return (
+    <div className="flex items-center gap-2">
+      {result && !pending && (
+        <span className={`text-xs ${result.ok ? "text-[var(--text-secondary)]" : "text-[var(--critical)]"}`}>
+          {result.ok ? "Bijgewerkt" : `Mislukt: ${result.message}`}
+        </span>
+      )}
+      <button
+        onClick={() => start(async () => setResult(await syncNow()))}
+        disabled={pending}
+        title="Leest je save opnieuw in (duurt ongeveer anderhalve minuut)"
+        className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1.5 text-sm hover:bg-[var(--surface-2)] disabled:opacity-60"
+      >
+        {pending ? "Bezig… (± 1,5 min)" : "Nu synchroniseren"}
+      </button>
+    </div>
+  );
+}
 
 const select =
   "rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-sm text-[var(--text-primary)] disabled:opacity-60";

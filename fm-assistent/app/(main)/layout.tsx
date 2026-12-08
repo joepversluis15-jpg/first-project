@@ -5,7 +5,7 @@ import { logout } from "../actions";
 import { localMode } from "@/lib/local";
 import { unsyncedSaveTime } from "@/lib/sync-status";
 import { Nav } from "./nav";
-import { SaveSelect } from "./controls";
+import { SaveSelect, SyncButton } from "./controls";
 
 export default async function MainLayout({ children }: LayoutProps<"/">) {
   await requireOwner();
@@ -28,14 +28,14 @@ export default async function MainLayout({ children }: LayoutProps<"/">) {
         </div>
         {unsynced && (
           <p className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
-            Je save van {when(unsynced)} staat nog niet in de database. Draait het venster{" "}
-            <strong>FM Assistent sync</strong> niet meer? Dubbelklik dan <code>sync\start-sync.cmd</code>, of start{" "}
-            <code>start-fm.cmd</code> opnieuw.
+            Je save van {when(unsynced)} staat nog niet in de database. Klik op <strong>Nu synchroniseren</strong>,
+            of controleer of het venster <strong>FM Assistent sync</strong> nog draait.
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
           <Nav />
           {save && <SaveSelect saves={saves.map((s) => ({ id: s.id, name: s.name }))} current={save.id} />}
+          {localMode() && <SyncButton />}
           {!localMode() && (
             <form action={logout}>
               <button className="px-1 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Uitloggen</button>

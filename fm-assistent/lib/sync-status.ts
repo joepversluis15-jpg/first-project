@@ -2,7 +2,7 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import { localMode } from "./local.ts";
 
-const GAMES_DIR = process.env.FM_GAMES_DIR ?? "C:\\Documents\\Sports Interactive\\Football Manager 27\\games";
+export const GAMES_DIR = process.env.FM_GAMES_DIR ?? "C:\\Documents\\Sports Interactive\\Football Manager 27\\games";
 // De sync wacht tot FM klaar is met schrijven en leest dan ~1 minuut; daarna mag hij pas achterlopen.
 const GRACE_MS = 5 * 60 * 1000;
 

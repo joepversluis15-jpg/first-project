@@ -6,6 +6,39 @@ import { requireOwner } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { FORMATIONS } from "@/lib/scoring";
 import { SAVE_COOKIE, activeSave, listSaves } from "@/lib/fm";
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { localMode } from "@/lib/local";
+import { GAMES_DIR } from "@/lib/sync-status";
+
+let syncing = false;
+
+/** Leest de actieve save nu in en zet hem in Supabase (draait sync/fm_sync.py). Alleen lokaal. */
+export async function syncNow(): Promise<{ ok: boolean; message: string }> {
+  await requireOwner();
+  if (!localMode()) return { ok: false, message: "kan alleen op je eigen pc" };
+  if (syncing) return { ok: false, message: "er loopt al een sync" };
+  const save = await activeSave();
+  const args = ["run", "fm_sync.py", "once"];
+  if (save) args.push(path.join(GAMES_DIR, `${save.name}.fm`)); // zonder save: alle carrières
+  syncing = true;
+  try {
+    await new Promise<void>((resolve, reject) =>
+      execFile("uv", args, { cwd: path.join(process.cwd(), "sync"), timeout: 10 * 60 * 1000, windowsHide: true },
+        (err, _out, stderr) => {
+          if (!err) return resolve();
+          const last = stderr.trim().split(/\r?\n/).pop();
+          reject(new Error(last || err.message));
+        }),
+    );
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  } finally {
+    syncing = false;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Bijgewerkt" };
+}
 
 export async function chooseSave(id: string) {
   await requireOwner();
