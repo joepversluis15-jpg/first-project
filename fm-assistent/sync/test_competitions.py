@@ -1,4 +1,4 @@
-"""Tests voor het kiezen van competities. Draaien: uv run --with pytest --with fmsave==0.18.0 --with httpx --with python-dotenv pytest -q"""
+"""Tests voor het kiezen van competities. Draaien: uv run --with pytest --with fmsave==0.21.0 --with httpx --with python-dotenv pytest -q"""
 
 from types import SimpleNamespace as NS
 

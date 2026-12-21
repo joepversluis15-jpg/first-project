@@ -9,3 +9,4 @@ sync/dump.json
 next-env.d.ts
 !sync/.env.example
 __pycache__/
+logs/

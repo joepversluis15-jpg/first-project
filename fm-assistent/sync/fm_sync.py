@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["fmsave==0.18.0", "httpx>=0.27", "python-dotenv>=1.0"]
+# dependencies = ["fmsave==0.21.0", "httpx>=0.27", "python-dotenv>=1.0"]
 # ///
 """Leest Football Manager-saves met fmsave en zet de data in Supabase.
 

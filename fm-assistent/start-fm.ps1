@@ -1,13 +1,25 @@
-# Start de FM Assistent op deze pc. Wordt aangeroepen door start-fm.cmd (dubbelklik of snelkoppeling).
-# - Draait de website al? Dan alleen de browser openen.
-# - Anders: website starten in een eigen (geminimaliseerd) venster en wachten tot hij antwoordt.
-# - Het sync-venster wordt alleen gestart als het nog niet draait.
-# De browser gaat pas open als de site klaar is, dus geen "kan geen verbinding maken".
+# Start de FM Assistent op deze pc. Wordt aangeroepen door de snelkoppeling "FM Assistent" (of start-fm.cmd).
+# - Sync en website draaien onzichtbaar op de achtergrond; hun uitvoer staat in logs\sync.log en logs\website.log.
+# - Draait alles al? Dan gaat alleen de browser open. Nog een keer klikken is dus veilig.
+# - De browser gaat pas open als de site klaar is. Gaat er iets mis, dan verschijnt een melding.
+# - Stoppen: snelkoppeling "FM Assistent stoppen" (stop-fm.ps1).
+# Parameter -Dev (via "start-fm.cmd dev"): ontwikkelmodus met hot reload in plaats van de snelle productiemodus.
+
+param([switch]$Dev)
 
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$logs = Join-Path $here "logs"
+New-Item -ItemType Directory -Force $logs | Out-Null
 $url = "http://127.0.0.1:3000"
 $page = "$url/selectie"
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+function Show-Error($text) {
+  [System.Windows.Forms.MessageBox]::Show($text, "FM Assistent", "OK", "Error") | Out-Null
+}
 
 function Test-Site {
   # Elk antwoord (ook een foutpagina) betekent dat de server luistert.
@@ -33,44 +45,66 @@ function Test-Port {
 }
 
 function Test-Sync {
-  # Op het proces zoeken, niet op de venstertitel: Windows Terminal toont die titel niet betrouwbaar.
   return [bool](Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='uv.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like "*fm_sync.py*watch*" })
 }
 
-Write-Host "FM Assistent starten..."
-
-# 1. Sync-venster, als het nog niet draait.
-if (Test-Sync) {
-  Write-Host "  Sync draait al."
-} else {
-  Write-Host "  Sync starten (eigen venster)."
-  Start-Process cmd -ArgumentList '/k', 'title FM Assistent sync && uv run fm_sync.py watch' -WorkingDirectory (Join-Path $here "sync") -WindowStyle Minimized
+function Start-Hidden($dir, $command, $log) {
+  # Onzichtbaar venster; alle uitvoer naar het logbestand (wordt bij elke start overschreven).
+  Start-Process cmd -ArgumentList '/c', "$command > `"$log`" 2>&1" -WorkingDirectory $dir -WindowStyle Hidden
 }
 
-# 2. Website, als hij nog niet draait.
-if (Test-Port) {
-  Write-Host "  Website draait al."
-} else {
-  Write-Host "  Website starten (eigen venster, geminimaliseerd)."
-  Start-Process cmd -ArgumentList '/k', 'title FM Assistent website && npm run dev -- -H 127.0.0.1 -p 3000' -WorkingDirectory $here -WindowStyle Minimized
-  $deadline = (Get-Date).AddSeconds(120)
-  while (-not (Test-Port)) {
-    if ((Get-Date) -gt $deadline) {
-      Write-Host ""
-      Write-Host "De website start niet binnen 2 minuten. Open het venster 'FM Assistent website' op de taakbalk voor de foutmelding." -ForegroundColor Red
-      Read-Host "Druk op Enter om te sluiten"
-      exit 1
-    }
-    Start-Sleep -Milliseconds 500
+# Melding rechtsonder, zodat je ziet dat er iets gebeurt terwijl de site opstart.
+$tray = New-Object System.Windows.Forms.NotifyIcon
+$tray.Icon = [System.Drawing.SystemIcons]::Information
+$tray.Text = "FM Assistent"
+$tray.Visible = $true
+
+try {
+  # 1. Sync, als die nog niet draait.
+  if (-not (Test-Sync)) {
+    Start-Hidden (Join-Path $here "sync") "uv run fm_sync.py watch" (Join-Path $logs "sync.log")
   }
-}
 
-# 3. Wachten tot de eerste pagina klaar is (de eerste keer compileert Next.js hem), dan pas de browser.
-Write-Host "  Eerste pagina klaarmaken..."
-$deadline = (Get-Date).AddSeconds(120)
-while (-not (Test-Site)) {
-  if ((Get-Date) -gt $deadline) { break }
-  Start-Sleep -Seconds 1
+  # 2. Website, als die nog niet draait.
+  if (-not (Test-Port)) {
+    $tray.ShowBalloonTip(5000, "FM Assistent", "Wordt gestart. De browser opent vanzelf.", "Info")
+    if ($Dev) {
+      $cmd = 'npm run dev -- -H 127.0.0.1 -p 3000'
+    } else {
+      # Productiemodus (next start) is veel sneller dan next dev. Alleen opnieuw bouwen (~30 s) als de code veranderde.
+      $buildId = Join-Path $here ".next\BUILD_ID"
+      $sources = @("app", "lib", "public") | ForEach-Object { Join-Path $here $_ } | Where-Object { Test-Path $_ } |
+        ForEach-Object { Get-ChildItem $_ -Recurse -File }
+      $sources += @("package.json", "package-lock.json", "next.config.ts", "proxy.ts", ".env.local") |
+        ForEach-Object { Join-Path $here $_ } | Where-Object { Test-Path $_ } | ForEach-Object { Get-Item $_ }
+      $newest = ($sources | Measure-Object LastWriteTime -Maximum).Maximum
+      $stale = -not (Test-Path $buildId) -or (Get-Item $buildId).LastWriteTime -lt $newest
+      $start = 'npm run start -- -H 127.0.0.1 -p 3000'
+      $cmd = if ($stale) { "npm run build && $start" } else { $start }
+    }
+    Start-Hidden $here $cmd (Join-Path $logs "website.log")
+
+    $deadline = (Get-Date).AddSeconds(240)
+    while (-not (Test-Port)) {
+      if ((Get-Date) -gt $deadline) {
+        Show-Error "De website start niet binnen 4 minuten.`n`nDe foutmelding staat in:`n$logs\website.log"
+        exit 1
+      }
+      Start-Sleep -Milliseconds 500
+    }
+  }
+
+  # 3. Wachten tot de eerste pagina klaar is, dan pas de browser.
+  $deadline = (Get-Date).AddSeconds(120)
+  while (-not (Test-Site)) {
+    if ((Get-Date) -gt $deadline) { break }
+    Start-Sleep -Seconds 1
+  }
+  Start-Process $page
+} catch {
+  Show-Error "FM Assistent kon niet starten:`n$($_.Exception.Message)"
+  exit 1
+} finally {
+  $tray.Dispose()
 }
-Start-Process $page

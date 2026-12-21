@@ -12,13 +12,19 @@ Next.js + Supabase, net als het Garmin-dashboard.
 
 ## Starten (alleen op deze pc)
 
-Dubbelklik de snelkoppeling **FM Assistent** op het bureaublad (of `start-fm.cmd`). Het script
-(`start-fm.ps1`) start wat nog niet draait: de sync en de website op http://127.0.0.1:3000, elk in
-een eigen geminimaliseerd venster. Het opent de browser pas als de site klaar is. Draait alles al,
-dan gaat alleen de browser open; nog een keer dubbelklikken is dus veilig. Stoppen: sluit de vensters
-"FM Assistent website" en "FM Assistent sync". Met `FM_LOCAL_ONLY=1` in `.env.local` is er geen inlog
+Dubbelklik de snelkoppeling **FM Assistent** op het bureaublad. De sync en de website starten
+onzichtbaar op de achtergrond (geen vensters); rechtsonder verschijnt een melding en de browser gaat
+vanzelf open op http://127.0.0.1:3000 zodra de site klaar is. Draait alles al, dan gaat alleen de
+browser open; nog een keer dubbelklikken is dus veilig. Stoppen: snelkoppeling **FM Assistent stoppen**
+(`stop-fm.ps1`). Uitvoer en foutmeldingen staan in `logs/sync.log` en `logs/website.log`; start de
+website niet, dan verschijnt een melding met die plek. Met `FM_LOCAL_ONLY=1` in `.env.local` is er geen inlog
 nodig: de site luistert alleen op 127.0.0.1 en weigert verzoeken van andere adressen. Op Vercel
 werkt die modus nooit; daar geldt de gewone inloglink.
+
+De website draait in **productiemodus** (`next build` + `next start`): pagina's laden in ~0,2 s. Het script
+bouwt alleen opnieuw (~30 s) als er sinds de laatste build iets in `app/`, `lib/`, `public/` of de config
+veranderde. Na een codewijziging: klik op "FM Assistent stoppen" en daarna weer op "FM Assistent".
+`start-fm.cmd dev` start de ontwikkelmodus met hot reload (veel langzamer, alleen voor het aanpassen van code).
 
 ## Sync los draaien
 
