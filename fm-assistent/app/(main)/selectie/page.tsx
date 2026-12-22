@@ -1,5 +1,5 @@
 import { activeSave, analyze, focusOf, pctOn, totalOf, type Rated } from "@/lib/fm";
-import { GROUP_LABEL, explain } from "@/lib/scoring";
+import { GROUP_LABEL, explain, retrainScore } from "@/lib/scoring";
 import { FOCUS } from "@/lib/potential";
 import { phaseGap } from "@/lib/tactic";
 import { money, pct10k, shortDate, squadStatus } from "@/lib/format";
@@ -16,10 +16,15 @@ export default async function SelectiePage() {
   const toRow = (r: Rated): PlayerRow => {
     const { p } = r;
     const scores: Record<string, RoleScore> = {};
+    const retrain: PlayerRow["retrain"] = {};
     for (const role of a.roles) {
       // Beste plek binnen deze rol (een OCB links en rechts scoren gelijk).
       const plek = role.plekken.find((k) => r.spots.has(k.n));
-      if (!plek) continue;
+      if (!plek) {
+        const best = role.plekken.map((k) => retrainScore(p, k)).filter((x) => x != null).sort((x, y) => y.familiarity - x.familiarity)[0];
+        if (best) retrain[role.key] = best;
+        continue;
+      }
       const s = r.spots.get(plek.n)!;
       const c = a.comparisons.find((x) => x.plek === plek)!;
       const gap = phaseGap(p.positions, plek);
@@ -34,7 +39,7 @@ export default async function SelectiePage() {
     return {
       uid: p.uid, name: p.name, age: p.age, kind: r.kind, positions: (p.natural_positions ?? []).join(", "),
       spot: lineup.get(p.uid) ?? null, onLoan: !!p.on_loan && r.kind !== "verhuurd",
-      scores, bestRole,
+      scores, retrain, bestRole,
       outside: !bestRole && r.best ? { label: GROUP_LABEL[r.best.group], now: r.best.now, future: r.best.future, total: totalOf(r, r.best, focus) } : null,
       ca: p.ca, pa: p.pa, projectedCa: r.projectedCa,
       facts: [

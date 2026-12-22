@@ -305,6 +305,18 @@ export function ownScore(p: Pick<Candidate, "attributes" | "positions">, spot: S
   return round2(Math.max(1, s - knowledgePenalty(known, spot.group, spot.role)));
 }
 
+/**
+ * Wat een speler waard zou zijn op een plek die hij nog niet kent, als hij haar volledig leert: alleen zijn
+ * attributen. Null als hij er al mag spelen (dan telt de gewone score), en tussen keeper en veldspeler.
+ */
+export function retrainScore(p: Pick<Candidate, "attributes" | "positions">, spot: Spot): { score: number; familiarity: number } | null {
+  const familiarity = eligibleFamiliarity(p.positions, spot.slot);
+  const keeper = (p.positions?.gk ?? 0) >= MIN_FAMILIARITY;
+  if (familiarity >= MIN_FAMILIARITY || keeper !== (spot.group === "GK")) return null;
+  const score = groupScore(p.attributes, spot.group, spot.role);
+  return score == null ? null : { score, familiarity };
+}
+
 // ---------------------------------------------------------------- beste elf
 
 /** Een plek in de tactiek: positie, en de rol met bal die de weging bepaalt. */

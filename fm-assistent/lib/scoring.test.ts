@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  GROUPS, bestEleven, groupScore, groupsForPositions, impactWeight, effective, explain, knowledgePenalty, rangeScore, roleWeights, spotScore, toSpots, type Candidate, ownScore, WEIGHTS,
+  GROUPS, bestEleven, groupScore, groupsForPositions, impactWeight, effective, explain, knowledgePenalty, rangeScore, roleWeights, spotScore, toSpots, type Candidate, ownScore, WEIGHTS, retrainScore,
 } from "./scoring.ts";
 
 const flat = (v: number) => Object.fromEntries(
@@ -179,4 +179,14 @@ test("a wing spot needs both positions, for your own players only", () => {
   const dc = toSpots(["DC"])[0];
   const cb = { attributes: Object.fromEntries(Object.keys(WEIGHTS.CB).map((k) => [k, 14])), positions: { dc: 18 } };
   assert.equal(ownScore(cb, dc), spotScore(cb, dc));
+});
+
+test("retrain score: attributes only, for spots he does not know yet", () => {
+  const attributes = Object.fromEntries([...Object.keys(WEIGHTS.CB), ...Object.keys(WEIGHTS.GK)].map((k) => [k, 14]));
+  const [dc, gk] = toSpots(["DC", "GK"]);
+  const back = { attributes, positions: { gk: 1, dr: 20, dc: 8 } };
+  assert.deepEqual(retrainScore(back, dc), { score: groupScore(attributes, "CB"), familiarity: 8 });
+  assert.equal(retrainScore({ attributes, positions: { gk: 1, dc: 15 } }, dc), null);
+  assert.equal(retrainScore(back, gk), null);
+  assert.equal(retrainScore({ attributes, positions: { gk: 20, dc: 1 } }, dc), null);
 });

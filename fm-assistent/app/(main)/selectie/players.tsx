@@ -12,6 +12,8 @@ export type RoleScore = {
 export type PlayerRow = {
   uid: number; name: string; age: number | null; kind: "eerste" | "jeugd" | "verhuurd"; positions: string; spot: string | null; onLoan: boolean;
   scores: Record<string, RoleScore>; bestRole: string | null;
+  /** rollen die hij nog niet kent: zijn score als hij de positie volledig leert */
+  retrain: Record<string, { score: number; familiarity: number }>;
   /** past nergens in de tactiek: zijn beste gewone positie */
   outside: { label: string; now: number; future: number; total: number } | null;
   ca: number | null; pa: number | null; projectedCa: number | null;
@@ -48,6 +50,11 @@ export function Players({ rows, roles, focus }: { rows: PlayerRow[]; roles: Role
       .map((r) => ({ r, s: pick(r) }))
       .sort((x, y) => {
         const a = value(x), b = value(y);
+        // Wie de rol nog moet leren staat altijd onder wie haar al kent.
+        if (a == null && b == null && sort.key.startsWith("rol:")) {
+          const k = sort.key.slice(4);
+          return ((x.r.retrain[k]?.score ?? 0) - (y.r.retrain[k]?.score ?? 0)) * -1;
+        }
         if (a == null || b == null) return a === b ? 0 : a == null ? 1 : -1;
         return (typeof a === "string" ? a.localeCompare(String(b), "nl") : a - Number(b)) * sort.dir;
       });
@@ -122,7 +129,12 @@ export function Players({ rows, roles, focus }: { rows: PlayerRow[]; roles: Role
                     </td>
                     <td className="num">{r.age}</td>
                     {matrix ? roles.map((x) => (
-                      <td key={x.key} className="num">{r.scores[x.key] ? <Score value={r.scores[x.key].now} pct={r.scores[x.key].pct} /> : <span className="text-[var(--border)]">·</span>}</td>
+                      <td key={x.key} className="num">{r.scores[x.key] ? <Score value={r.scores[x.key].now} pct={r.scores[x.key].pct} /> 
+                        : r.retrain[x.key] ? (
+                          <span className="tabular text-[var(--text-muted)] opacity-70" title={`Kent deze positie nog niet (${r.retrain[x.key].familiarity} van 20). Dit wordt zijn score als hij haar volledig leert.`}>
+                            {nl(r.retrain[x.key].score, 1)}
+                          </span>
+                        ) : <span className="text-[var(--border)]">·</span>}</td>
                     )) : (
                       <>
                         <td className="text-xs text-[var(--text-secondary)]">{key ? roles.find((x) => x.key === key)!.label : <span title="Past niet in je tactiek">{r.outside?.label}, niet in tactiek</span>}</td>
@@ -172,6 +184,7 @@ export function Players({ rows, roles, focus }: { rows: PlayerRow[]; roles: Role
         {shown.length === 0 && <p className="py-4 text-sm text-[var(--text-secondary)]">Geen spelers gevonden. Kies een andere rol of groep.</p>}
       </section>
       <p className="text-xs text-[var(--text-muted)]">
+        {matrix && "Dun en grijs: die positie kent hij nog niet, dit wordt zijn score als je hem volledig omschoolt. "}
         Kleur: groen is top 25% en rood onderste 25% van de basisspelers op die positie in je competitie. Totaal weegt nu en later volgens je focus ({focus}). {nl(shown.length)} spelers.
       </p>
     </div>
