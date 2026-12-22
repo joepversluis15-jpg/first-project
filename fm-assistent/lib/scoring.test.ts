@@ -1,22 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  GROUPS,
-  bestEleven,
-  groupScore,
-  groupsForPositions,
-  impactWeight,
-  rangeScore,
-  type Candidate,
+  GROUPS, bestEleven, groupScore, groupsForPositions, impactWeight, effective, explain, knowledgePenalty, rangeScore, roleWeights, spotScore, toSpots, type Candidate, ownScore, WEIGHTS,
 } from "./scoring.ts";
 
 const flat = (v: number) => Object.fromEntries(
   ["pace", "acceleration", "stamina", "strength", "anticipation", "jumping_reach", "finishing",
-   "dribbling", "agility", "reflexes", "aerial_reach", "concentration", "work_rate", "balance"].map((k) => [k, v]),
+   "dribbling", "agility", "reflexes", "aerial_reach", "concentration", "work_rate", "balance", "handling"].map((k) => [k, v]),
 );
 
-test("score of identical attributes equals that attribute", () => {
-  for (const g of GROUPS) assert.equal(groupScore(flat(14), g), 14);
+test("score runs from 1 (all 1) to 20 (all 20) and rises in between", () => {
+  for (const g of GROUPS) {
+    assert.equal(groupScore(flat(1), g), 1);
+    assert.equal(groupScore(flat(20), g), 20);
+    assert.ok(groupScore(flat(15), g)! > groupScore(flat(14), g)!);
+  }
 });
 
 test("striker score weights pace more than finishing", () => {
@@ -26,18 +24,23 @@ test("striker score weights pace more than finishing", () => {
 });
 
 test("goalkeeper score uses agility and reflexes, not pace", () => {
-  const a = { ...flat(12), pace: 20 };
-  assert.equal(groupScore(a, "GK"), 12);
+  assert.equal(groupScore({ ...flat(12), pace: 20 }, "GK"), groupScore(flat(12), "GK"));
 });
 
 test("missing key attributes give null", () => {
   assert.equal(groupScore({ pace: 15 }, "ST"), null);
 });
 
-test("impact weight is the sum of position weights in goal difference", () => {
-  // ST (Purity): 0.90 + 0.73 + 0.70 + 0.37 + 0.34 + 0.27
-  assert.ok(Math.abs(impactWeight("ST") - 3.31) < 1e-9);
-  assert.ok(impactWeight("GK") > 0 && impactWeight("DM") > 0);
+test("a striker and keeper decide more than a defensive midfielder", () => {
+  assert.ok(impactWeight("ST") > impactWeight("CB"));
+  assert.ok(impactWeight("GK") > impactWeight("DM"));
+});
+
+test("impact weight turns a score difference into the goals the attributes are worth", () => {
+  const a = flat(12);
+  const b = { ...a, strength: 16 }; // Strength heeft geen knik: 4 x 0,19 doelsaldo voor een spits
+  const goals = (groupScore(b, "ST")! - groupScore(a, "ST")!) * impactWeight("ST");
+  assert.ok(Math.abs(goals - 4 * 0.19) < 0.03);
 });
 
 test("positions map to groups", () => {
@@ -48,7 +51,7 @@ test("positions map to groups", () => {
 
 test("range score gives low, mid and high from scouted ranges", () => {
   const r = rangeScore(
-    { pace: { min: 12, max: 16 }, acceleration: 14, stamina: 14, anticipation: 14, jumping_reach: 14, finishing: 14 },
+    { ...flat(14), pace: { min: 12, max: 16 } },
     "ST",
   )!;
   assert.ok(r.low < r.mid && r.mid < r.high);
@@ -63,7 +66,7 @@ test("best eleven fills each slot with an eligible player and maximises impact",
     { uid: 3, attributes: flat(16), positions: pos({ stc: 20, amc: 18 }) },
     { uid: 4, attributes: flat(12), positions: pos({ stc: 20, amc: 20 }) },
   ];
-  const xi = bestEleven(players, ["GK", "AMC", "ST"]);
+  const xi = bestEleven(players, toSpots(["GK", "AMC", "ST"]));
   assert.equal(xi[0].player?.uid, 1);
   // The better player goes to ST, where the weights (impact) are highest.
   assert.equal(xi[2].player?.uid, 3);
@@ -74,7 +77,7 @@ test("best eleven leaves a slot empty when nobody has 15+ familiarity", () => {
   const players: Candidate[] = [
     { uid: 1, attributes: flat(15), positions: { gk: 12 } },
   ];
-  const xi = bestEleven(players, ["GK"]);
+  const xi = bestEleven(players, toSpots(["GK"]));
   assert.equal(xi[0].player, null);
 });
 
@@ -92,7 +95,7 @@ test("best eleven picks a full-back for a Trinity wing slot; the M familiarity i
   const { bestEleven, wingWarning } = await import("./scoring.ts");
   const fb = { uid: 1, attributes: flat(14), positions: { dr: 20, mr: 13 } };
   const winger = { uid: 2, attributes: flat(11), positions: { dr: 1, mr: 20 } };
-  const xi = bestEleven([fb, winger], ["MWBR"]);
+  const xi = bestEleven([fb, winger], toSpots(["MWBR"]));
   assert.equal(xi[0].player?.uid, 1);
   assert.equal(wingWarning(fb.positions, "MWBR"), "MR 13");
   assert.equal(wingWarning({ dr: 20, mr: 16 }, "MWBR"), null);
@@ -109,4 +112,71 @@ test("natural positions from a scout report fit formation slots", async () => {
   assert.equal(codesFitSlot(["AMC"], "ST"), "nee");
   assert.equal(codesFitSlot(["DM", "MC"], "MC"), "ja");
   assert.equal(codesFitSlot([], "DC"), "onbekend");
+});
+
+test("thresholds: speed pays more low down, Jumping Reach more high up, Work Rate nothing above 9", () => {
+  const step = (k: string, v: number) => effective(k, v + 1) - effective(k, v);
+  assert.ok(step("pace", 9) > step("pace", 16));
+  assert.ok(step("jumping_reach", 5) < step("jumping_reach", 14));
+  assert.ok(step("stamina", 2) > step("stamina", 12));
+  assert.ok(step("work_rate", 5) > 0);
+  assert.equal(step("work_rate", 12), 0);
+});
+
+test("roles shift the weights: an overlapping centre-back needs more Pace than a ball-playing one", () => {
+  const ocb = roleWeights("CB", "Overlapping Centre-Back");
+  const bpd = roleWeights("CB", "Ball-Playing Centre-Back");
+  assert.ok(ocb.pace > bpd.pace);
+  assert.ok(bpd.acceleration > ocb.acceleration);
+  const runner = { ...flat(12), pace: 18 };
+  assert.ok(groupScore(runner, "CB", "Overlapping Centre-Back")! > groupScore(runner, "CB", "Ball-Playing Centre-Back")!);
+});
+
+test("a role never moves a weight by more than 30%, and an untested role keeps the position weights", () => {
+  for (const role of ["Channel Forward", "Poacher", "Deep-Lying Forward"]) {
+    for (const [k, w] of Object.entries(roleWeights("ST", role))) {
+      const base = roleWeights("ST")[k];
+      assert.ok(w >= base * 0.7 - 1e-9 && w <= base * 1.3 + 1e-9, `${role} ${k}`);
+    }
+  }
+  assert.deepEqual(roleWeights("FB", "Winger"), roleWeights("FB"));
+});
+
+test("position knowledge lowers the score on a spot, a lot for a keeper", () => {
+  const spot = toSpots(["DC"])[0];
+  const natural = spotScore({ attributes: flat(14), positions: { dc: 20 } }, spot)!;
+  const learning = spotScore({ attributes: flat(14), positions: { dc: 15 } }, spot)!;
+  assert.equal(natural, groupScore(flat(14), "CB"));
+  assert.ok(learning < natural && natural - learning < 1);
+  assert.ok(knowledgePenalty(15, "GK") > knowledgePenalty(15, "CB"));
+});
+
+test("explanation compares with the average starter and puts the biggest difference first", () => {
+  const why = explain({ ...flat(13), jumping_reach: 17, pace: 12 }, flat(13), "CB");
+  assert.equal(why[0].key, "jumping_reach");
+  assert.ok(why[0].goals > 0);
+  assert.ok(why.find((r) => r.key === "pace")!.goals < 0);
+  assert.equal(why.find((r) => r.key === "stamina")!.goals, 0);
+});
+
+test("the best eleven keeps your current spots when the difference is noise", () => {
+  const spots = toSpots(["DC", "DC"]);
+  const make = (uid: number) => ({ uid, attributes: null, positions: { dc: 20 } });
+  const score = new Map([[1, 15], [2, 15.1], [3, 15.05], [4, 16]]);
+  const pick = (uids: number[], current?: Map<number, number>) => bestEleven(uids.map(make), spots, (p) => score.get(p.uid)!, current).map((x) => x.player!.uid);
+  assert.deepEqual(pick([3, 2, 1], new Map([[1, 0], [2, 1]])), [1, 2]);
+  assert.deepEqual(pick([3, 2, 1, 4], new Map([[1, 0], [2, 1]])), [4, 2]);
+});
+
+test("a wing spot needs both positions, for your own players only", () => {
+  const attributes = Object.fromEntries(Object.keys(WEIGHTS.FB).map((k) => [k, 14]));
+  const spot = toSpots(["MWBR"])[0];
+  const both = { attributes, positions: { dr: 20, wbr: 20, mr: 20 } };
+  const back = { attributes, positions: { dr: 20, wbr: 20, mr: 10 } };
+  assert.equal(ownScore(both, spot), spotScore(both, spot));
+  assert.ok(ownScore(back, spot)! < ownScore(both, spot)!);
+  assert.equal(spotScore(back, spot), spotScore(both, spot));
+  const dc = toSpots(["DC"])[0];
+  const cb = { attributes: Object.fromEntries(Object.keys(WEIGHTS.CB).map((k) => [k, 14])), positions: { dc: 18 } };
+  assert.equal(ownScore(cb, dc), spotScore(cb, dc));
 });

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["fmsave==0.21.0", "httpx>=0.27", "python-dotenv>=1.0"]
+# dependencies = ["fmsave==0.22.0", "httpx>=0.27", "python-dotenv>=1.0"]
 # ///
 """Leest Football Manager-saves met fmsave en zet de data in Supabase.
 
@@ -161,6 +161,103 @@ def standings_from_fixtures(cid: int, season: int, uids: set[int], fixtures, clu
     return [{"position": i + 1, "club_uid": u, **st[u]} for i, u in enumerate(order)]
 
 
+# ---------------------------------------------------------------- eigen club: tactiek, opstelling, cijfers
+
+# Positienummers zoals fmsave ze geeft; 5 en 6 (wingbacks) hebben daar nog geen naam.
+POS_CODE = {0: "GK", 2: "DR", 3: "DL", 4: "DC", 5: "WBR", 6: "WBL", 7: "DM", 8: "MR", 9: "ML", 10: "MC",
+            11: "AMR", 12: "AML", 13: "AMC", 14: "ST"}
+LEFT, RIGHT = 1 << 20, 1 << 21  # kant van een centrale plek (DCL, MCR, STL ...)
+
+
+def spot(positions, mask: int) -> tuple[str | None, str]:
+    code = POS_CODE.get(positions[0].raw) if positions else None
+    if code and code[-1] in "LR":
+        return code, code[-1]
+    return code, "L" if mask & LEFT else "R" if mask & RIGHT else "C"
+
+
+def tactic_rows(tactics, club_uid: int) -> list[dict]:
+    """Jouw tactieken: per plek positie en rol met en zonder bal.
+
+    De plekken zonder bal staan in een eigen volgorde; out_of_possession_position_index zegt bij welke
+    plek de speler dan hoort. Een rol die fmsave niet zeker weet is None: de site laat je die kiezen.
+    """
+    out = []
+    for t in tactics:
+        if t.club_uid != club_uid or t.team_slot != 0:
+            continue
+        slots = []
+        for sl in t.slots:
+            other = t.slots[sl.unknown["out_of_possession_position_index"]]
+            ip, ip_side = spot(sl.in_possession_positions, sl.in_possession_mask)
+            oop, oop_side = spot(other.out_of_possession_positions, other.out_of_possession_mask)
+            slots.append({
+                "n": sl.number, "ip": ip, "ip_side": ip_side, "ip_role": sl.in_possession_role,
+                "oop": oop, "oop_side": oop_side, "oop_role": other.out_of_possession_role,
+            })
+        label = getattr(t.mentality, "label", None)
+        out.append({"index": t.index, "name": t.name, "mentality": getattr(label, "name", None), "slots": slots})
+    return out
+
+
+# Alleen de losse soorten: "overall" en de kalenderjaartotalen tellen dezelfde wedstrijden nog eens.
+OFFICIAL = {"league", "cup", "continental"}
+
+
+def season_totals(stats, club_uid: int) -> list[dict]:
+    """Seizoenscijfers per speler, alle officiële wedstrijden opgeteld (geen oefenduels)."""
+    fields = {
+        "starts": "starts", "subs": "substitute_appearances", "minutes": "minutes", "goals": "goals", "assists": "assists",
+        "xg": "expected_goals", "npxg": "non_penalty_expected_goals", "xa": "expected_assists",
+        "clean_sheets": "clean_sheets", "conceded": "goals_allowed", "xg_prevented": "expected_goals_prevented",
+        "mistakes": "mistakes_leading_to_goal",
+    }
+    out: dict[int, dict] = {}
+    for x in stats:
+        if x.club_uid != club_uid or x.team_slot != 0 or x.kind.value not in OFFICIAL:
+            continue
+        r = out.setdefault(x.player_uid, {"uid": x.player_uid, **dict.fromkeys(fields, 0), "_sum": 0.0, "_n": 0})
+        for k, attr in fields.items():
+            r[k] += getattr(x, attr) or 0
+        if x.average_rating and x.rated_appearances:
+            r["_sum"] += x.average_rating * x.rated_appearances
+            r["_n"] += x.rated_appearances
+    for r in out.values():
+        total, n = r.pop("_sum"), r.pop("_n")
+        r["rating"] = round(total / n, 2) if n else None
+        for k in ("xg", "npxg", "xa", "xg_prevented"):
+            r[k] = round(r[k], 2)
+    return list(out.values())
+
+
+def club_state(s, club_uid: int) -> dict:
+    """Alles over je eigen club. Een onderdeel dat fmsave niet kan lezen blijft leeg; de sync gaat door."""
+
+    def attempt(name, read, empty):
+        try:
+            return read()
+        except Exception as e:  # noqa: BLE001
+            log(f"  {name} niet gelezen: {type(e).__name__}: {str(e)[:120]}")
+            return empty
+
+    def finances():
+        months = [x for x in s.finances() if x.club_uid == club_uid]
+        if not months:
+            return None
+        m = max(months, key=lambda x: x.month)
+        return {"month": iso(m.month), "balance": m.balance, "transfer_budget": m.transfer_budget_remaining,
+                "wage_budget": m.wage_budget_weekly, "wage_payroll": m.wage_payroll_weekly}
+
+    return {
+        "tactics": attempt("Tactieken", lambda: tactic_rows(s.tactics(), club_uid), []),
+        "selection": attempt("Opstelling", lambda: [
+            {"slot": x.slot, "uid": x.player_uid, "sub": x.substitute}
+            for x in s.selections() if x.club_uid == club_uid and x.team_slot == 0], []),
+        "season_stats": attempt("Seizoenscijfers", lambda: season_totals(s.player_season_stats(), club_uid), []),
+        "finances": attempt("Financiën", finances, None),
+    }
+
+
 def extract(path: Path) -> dict:
     """Alle data die de site nodig heeft, uit één save."""
     t0 = time.time()
@@ -249,6 +346,7 @@ def extract(path: Path) -> dict:
             "clubs": club_rows,
             "competitions": competitions,
             "players": players,
+            "state": club_state(s, mc.club_uid),
             "seconds": round(time.time() - t0, 1),
         }
     finally:
@@ -300,9 +398,11 @@ def upload(db: Supabase, save_id: str, data: dict) -> int:
     for detailed in (True, False):
         db.insert("fm_players", [{**tag, **p} for p in data["players"] if p["detailed"] is detailed])
 
+    db.insert("fm_club_state", [{**tag, **data["state"]}])
+
     # Pas omschakelen als alles binnen is: de site leest alleen de huidige sync.
     db.update("fm_saves", {"id": save_id}, {"current_sync_id": sync_id, "synced_at": datetime.now(timezone.utc).isoformat()})
-    for table in ("fm_players", "fm_competitions", "fm_clubs"):
+    for table in ("fm_players", "fm_competitions", "fm_clubs", "fm_club_state"):
         db.delete_other_syncs(table, save_id, sync_id)
     db.update("fm_sync_runs", {"id": sync_id}, {
         "ok": True, "finished_at": datetime.now(timezone.utc).isoformat(),

@@ -1,6 +1,7 @@
 import { activeSave, analyze, competitionName } from "@/lib/fm";
 import { GROUP_LABEL, impactWeight, type Group } from "@/lib/scoring";
 import { nl, signed } from "@/lib/format";
+import { SettingSelect } from "../controls";
 import { Card, Score, Stats, Table } from "../ui";
 import { DataTable, type Column, type Row } from "../data-table";
 
@@ -66,6 +67,18 @@ export default async function CompetitiePage() {
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+        Vergelijk met
+        <SettingSelect
+          label="Vergelijk met"
+          setting="competition_id"
+          value={save.settings.competition_id ? String(save.settings.competition_id) : ""}
+          options={[
+            { value: "", label: `Automatisch (${compName})` },
+            ...a.competitions.filter((c) => c.standings.length >= 18).map((c) => ({ value: String(c.competition_id), label: competitionName(c.competition_id) })),
+          ]}
+        />
+      </div>
       <Stats
         items={[
           { label: "Plek op selectiesterkte", value: `${a.ownRank}e`, note: `van ${a.clubs.length} in de ${compName} (${a.competitionReason})` },
@@ -78,8 +91,8 @@ export default async function CompetitiePage() {
       <div className="grid gap-3 xl:grid-cols-3">
         <Card
           className="xl:col-span-2"
-          title={`Ranglijst op beste elf (${a.formation}) · ${compName}`}
-          sub="Per club de beste elf op testattributen (positiekennis 15+). Verschil = verwacht doelsaldo per seizoen tegenover jouw elf; verschillen onder ~4 zijn ruis. Per linie: rood = beter dan jij, groen = slechter, vet = de beste."
+          title={`Ranglijst op beste elf · ${compName}`}
+          sub="Elke club in jouw tactiek, met jouw rollen (positiekennis 15+). Verschil = verwacht doelsaldo per seizoen tegenover jouw elf; verschillen onder ~4 zijn ruis. Per linie: rood = beter dan jij, groen = slechter, vet = de beste."
         >
           <DataTable columns={columns} rows={rows} initialSort={{ key: "rank", dir: 1 }} />
         </Card>
@@ -110,7 +123,7 @@ export default async function CompetitiePage() {
             <ul className="list-disc space-y-1 pl-5 text-xs text-[var(--text-secondary)]">
               <li>Positiescore = gewogen gemiddelde van de attributen die in community-tests wedstrijden winnen (FM-Arena, patch 27.1.0). Vooral Pace, Acceleration, Stamina, en voor spitsen en centrale verdedigers Jumping Reach. CA telt niet mee.</li>
               <li>De vergelijking gebruikt de echte attributen uit de save, maar alleen als clubtotaal. Losse spelers van andere clubs zie je alleen via Scouting.</li>
-              <li>Na een afgerond seizoen vergelijkt de site automatisch met de competitie waar je naartoe gaat. Je kunt dat in de bovenbalk aanpassen.</li>
+              <li>Na een afgerond seizoen vergelijkt de site automatisch met de competitie waar je naartoe gaat. Je kunt dat hierboven aanpassen.</li>
             </ul>
           </Card>
         </div>

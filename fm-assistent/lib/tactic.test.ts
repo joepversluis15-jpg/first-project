@@ -1,0 +1,67 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { activeTactic, distinctRoles, plekken, type RawSlot, type RawTactic, phaseGap } from "./tactic.ts";
+
+const s = (n: number, ip: string, ip_side: string, ip_role: string | null, oop = ip, oop_side = ip_side): RawSlot =>
+  ({ n, ip, ip_side, ip_role, oop, oop_side, oop_role: null });
+
+const trsh: RawTactic = {
+  index: 0, name: "TRSH 3133 CWDWB", mentality: "ATTACKING", slots: [
+    s(0, "GK", "C", "Ball-Playing Goalkeeper"), s(1, "DC", "L", null), s(2, "DC", "C", "Ball-Playing Centre-Back"), s(3, "DC", "R", null),
+    s(4, "DM", "C", "Defensive Midfielder"), s(5, "ML", "L", null, "WBL"), s(6, "MC", "C", null, "DM", "L"), s(7, "MR", "R", null, "WBR"),
+    s(8, "ST", "L", "Centre Forward", "AML"), s(9, "ST", "C", "Centre Forward", "AMC", "C"), s(10, "ST", "R", "Channel Forward", "AMR"),
+  ],
+};
+const back4: RawTactic = {
+  index: 1, name: "Vier achter", mentality: null, slots: [
+    s(0, "GK", "C", null), s(1, "DR", "R", null), s(2, "DC", "R", null), s(3, "DC", "L", null), s(4, "DL", "L", null),
+  ],
+};
+
+test("missing roles come from the published tactic and are marked as such", () => {
+  const p = plekken(trsh);
+  assert.deepEqual(p.map((x) => x.code), ["BPGK", "OCB", "BPD", "OCB", "DM", "W", "CHM", "W", "CF", "CF", "CHF"]);
+  assert.equal(p[1].roleSource, "gepubliceerd");
+  assert.equal(p[2].roleSource, "save");
+  assert.equal(p[1].label, "OCB links");
+  assert.equal(p[2].label, "BPD");
+});
+
+test("a wide midfielder who defends as wing-back is judged as wing-back", () => {
+  const p = plekken(trsh);
+  assert.equal(p[5].slot, "MWBL");
+  assert.equal(p[5].group, "FB");
+  assert.equal(p[7].slot, "MWBR");
+});
+
+test("your own choice wins over everything", () => {
+  const p = plekken(trsh, { 3: "Ball-Playing Centre-Back" });
+  assert.equal(p[3].code, "BPD");
+  assert.equal(p[3].roleSource, "zelf");
+});
+
+test("unknown role falls back to the position", () => {
+  const p = plekken(back4);
+  assert.equal(p[1].role, null);
+  assert.equal(p[1].roleSource, "onbekend");
+  assert.deepEqual(p.map((x) => x.label), ["GK", "DR", "DC rechts", "DC links", "DL"]);
+});
+
+test("the active tactic is the one that fits the selected players", () => {
+  const selection = [{ slot: 1, uid: 1, sub: false }, { slot: 4, uid: 4, sub: false }, { slot: 1, uid: 9, sub: true }];
+  const rb = new Map<number, Record<string, number>>([[1, { dr: 20, dc: 5 }], [4, { dl: 20, dm: 1 }]]);
+  const cb = new Map<number, Record<string, number>>([[1, { dr: 5, dc: 20 }], [4, { dl: 1, dm: 20 }]]);
+  assert.equal(activeTactic([trsh, back4], selection, rb)!.name, "Vier achter");
+  assert.equal(activeTactic([trsh, back4], selection, cb)!.name, "TRSH 3133 CWDWB");
+  assert.equal(activeTactic([], selection, cb), null);
+});
+
+test("same role is listed once", () => {
+  assert.deepEqual(distinctRoles(plekken(trsh)).map((r) => [r.label, r.plekken.length]),
+    [["BPGK", 1], ["OCB", 2], ["BPD", 1], ["DM", 1], ["W links", 1], ["CHM", 1], ["W rechts", 1], ["CF", 2], ["CHF", 1]]);
+});
+
+test("phase gap names the phase he does not know", () => {
+  assert.equal(phaseGap({ mr: 8, wbr: 18 }, { ip: "MR", oop: "WBR" }), "met bal MR 8");
+  assert.equal(phaseGap({ mr: 18, wbr: 18 }, { ip: "MR", oop: "WBR" }), null);
+});

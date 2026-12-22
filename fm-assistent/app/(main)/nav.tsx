@@ -4,11 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
+  { href: "/team", label: "Team" },
   { href: "/selectie", label: "Selectie" },
-  { href: "/competitie", label: "Competitie" },
   { href: "/scouting", label: "Scouting" },
-  { href: "/vergelijk", label: "Vergelijk" },
-  { href: "/grafieken", label: "Grafieken" },
+  { href: "/competitie", label: "Competitie" },
 ];
 
 export function Nav() {

@@ -12,7 +12,7 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logs = Join-Path $here "logs"
 New-Item -ItemType Directory -Force $logs | Out-Null
 $url = "http://127.0.0.1:3000"
-$page = "$url/selectie"
+$page = "$url/team"
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing

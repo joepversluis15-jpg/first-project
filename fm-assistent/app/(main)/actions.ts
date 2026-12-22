@@ -4,8 +4,9 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { FORMATIONS } from "@/lib/scoring";
-import { SAVE_COOKIE, activeSave, listSaves } from "@/lib/fm";
+import { SAVE_COOKIE, activeSave, listSaves, loadClubState, type Settings } from "@/lib/fm";
+import { isFocus } from "@/lib/potential";
+import { roleOptions } from "@/lib/tactic";
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { localMode } from "@/lib/local";
@@ -48,23 +49,55 @@ export async function chooseSave(id: string) {
   revalidatePath("/", "layout");
 }
 
-/** Formatie of vergelijkingscompetitie opslaan bij de save, zodat elk apparaat ze kent. */
-export async function setSetting(key: "formation" | "competition_id", value: string) {
+async function saveSettings(id: string, settings: Settings) {
+  const { error } = await supabaseAdmin().from("fm_saves").update({ settings }).eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+}
+
+/** Tactiek, focus of vergelijkingscompetitie opslaan bij de save. Leeg = automatisch. */
+export async function setSetting(key: "tactic" | "focus" | "competition_id", value: string) {
   await requireOwner();
   const save = await activeSave();
   if (!save) return;
   const settings = { ...save.settings };
-  if (key === "formation") {
-    if (!FORMATIONS[value]) return;
-    settings.formation = value;
-  } else if (value === "") {
-    delete settings.competition_id;
+  if (value === "") {
+    delete settings[key];
+  } else if (key === "tactic") {
+    if (!(await loadClubState(save)).tactics.some((t) => t.name === value)) return;
+    settings.tactic = value;
+  } else if (key === "focus") {
+    if (!isFocus(value)) return;
+    settings.focus = value;
   } else {
     const id = Number(value);
     if (!Number.isInteger(id)) return;
     settings.competition_id = id;
   }
-  const { error } = await supabaseAdmin().from("fm_saves").update({ settings }).eq("id", save.id);
-  if (error) throw new Error(error.message);
-  revalidatePath("/", "layout");
+  await saveSettings(save.id, settings);
+}
+
+/** Rol van een plek zelf kiezen, voor als de save hem niet prijsgeeft. Leeg = terug naar de save. */
+export async function setRole(tacticName: string, n: number, role: string) {
+  await requireOwner();
+  const save = await activeSave();
+  if (!save) return;
+  const slot = (await loadClubState(save)).tactics.find((t) => t.name === tacticName)?.slots.find((s) => s.n === n);
+  if (!slot || (role && !roleOptions(slot.ip ?? "MC").includes(role))) return;
+  const own = { ...save.settings.roles?.[tacticName] };
+  if (role) own[n] = role;
+  else delete own[n];
+  await saveSettings(save.id, { ...save.settings, roles: { ...save.settings.roles, [tacticName]: own } });
+}
+
+/** Transferplan: wie gaat (uid's van eigen spelers) en wie komt (id's van gescoute spelers). */
+export async function setPlan(out: number[], inn: string[]) {
+  await requireOwner();
+  const save = await activeSave();
+  if (!save) return;
+  const clean = {
+    out: out.filter(Number.isInteger).slice(0, 40),
+    in: inn.filter((id) => /^[0-9a-f-]{36}$/.test(id)).slice(0, 40),
+  };
+  await saveSettings(save.id, { ...save.settings, plan: clean });
 }

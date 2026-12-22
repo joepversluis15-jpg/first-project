@@ -4,42 +4,82 @@ import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth";
 import { activeSave } from "@/lib/fm";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { extractScreenshot, matchPlayer, saveScouted } from "@/lib/scouting";
+import { candidateByUid, extractScreenshot, matchPlayer, reviewSchema, saveScouted, type Candidate, type ExtractedPlayer } from "@/lib/scouting";
 
-export type UploadResult =
-  | { ok: true; players: { name: string; status: "nieuw" | "bijgewerkt"; matched: boolean }[] }
-  | { ok: false; message: string };
+export type Review = ExtractedPlayer & { match: Candidate | null };
+export type ReadResult = { ok: true; players: Review[] } | { ok: false; message: string };
 
 const TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
-export async function uploadScreenshot(formData: FormData): Promise<UploadResult> {
+/** Stap 1: leest een screenshot uit. Slaat nog niets op. */
+export async function readScreenshot(formData: FormData): Promise<ReadResult> {
   await requireOwner();
   const save = await activeSave();
   if (!save) return { ok: false, message: "Geen save gevonden." };
   const file = formData.get("image");
   if (!(file instanceof File) || !TYPES.has(file.type)) return { ok: false, message: "Alleen PNG, JPEG of WebP." };
   if (file.size > 4 * 1024 * 1024) return { ok: false, message: "Afbeelding is groter dan 4 MB." };
-
   try {
     const extracted = await extractScreenshot(new Uint8Array(await file.arrayBuffer()), file.type);
-    const players = [];
-    for (const p of extracted) {
-      const match = await matchPlayer(save, p);
-      const status = await saveScouted(save, p, match);
-      players.push({ name: match?.name ?? p.name, status, matched: match != null });
-    }
-    revalidatePath("/scouting");
-    return { ok: true, players };
+    return { ok: true, players: await Promise.all(extracted.map(async (p) => ({ ...p, match: await matchPlayer(save, p) }))) };
   } catch (e) {
-    console.error("uploadScreenshot", e);
+    console.error("readScreenshot", e);
     return { ok: false, message: e instanceof Error ? e.message : "Uitlezen mislukt." };
   }
+}
+
+/** Zoekt een speler opnieuw op nadat je zijn naam hebt verbeterd. */
+export async function findPlayer(p: ExtractedPlayer): Promise<Candidate | null> {
+  await requireOwner();
+  const save = await activeSave();
+  if (!save || typeof p?.name !== "string") return null;
+  return matchPlayer(save, { ...p, name: p.name.slice(0, 80) });
+}
+
+/** Stap 2: slaat op wat je hebt gecontroleerd. */
+export async function saveReviewed(input: unknown): Promise<{ ok: boolean; message: string }> {
+  await requireOwner();
+  const save = await activeSave();
+  if (!save) return { ok: false, message: "Geen save gevonden." };
+  const parsed = reviewSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Er staat een ongeldige waarde in. Attributen zijn 1 tot 20." };
+  try {
+    for (const { match_uid, ...p } of parsed.data) {
+      await saveScouted(save, p, match_uid != null ? await candidateByUid(save, match_uid) : null);
+    }
+  } catch (e) {
+    console.error("saveReviewed", e);
+    return { ok: false, message: e instanceof Error ? e.message : "Opslaan mislukt." };
+  }
+  revalidatePath("/", "layout");
+  const n = parsed.data.length;
+  return { ok: true, message: n === 1 ? "1 speler opgeslagen" : `${n} spelers opgeslagen` };
+}
+
+const ID = /^[0-9a-f-]{36}$/;
+const stars = (x: unknown) => (typeof x === "number" && x >= 0 && x <= 5 ? Math.round(x * 2) / 2 : null);
+
+/** Shortlist, notitie of sterren van een gescoute speler aanpassen. */
+export async function updateScouted(id: string, change: { shortlist?: boolean; note?: string; ca_stars?: number | null; pa_stars?: number | null }) {
+  await requireOwner();
+  const save = await activeSave();
+  if (!save || !ID.test(id)) return;
+  const row: Record<string, unknown> = {};
+  if (change.shortlist !== undefined) row.shortlist = change.shortlist === true;
+  if (change.note !== undefined) row.my_note = String(change.note).slice(0, 500) || null;
+  if (change.ca_stars !== undefined) row.ca_stars = stars(change.ca_stars);
+  if (change.pa_stars !== undefined) row.pa_stars = stars(change.pa_stars);
+  if (!Object.keys(row).length) return;
+  const { error } = await supabaseAdmin().from("fm_scouted").update(row).eq("id", id).eq("save_id", save.id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
 }
 
 export async function deleteScouted(id: string) {
   await requireOwner();
   const save = await activeSave();
-  if (!save || !/^[0-9a-f-]{36}$/.test(id)) return;
-  await supabaseAdmin().from("fm_scouted").delete().eq("id", id).eq("save_id", save.id);
-  revalidatePath("/scouting");
+  if (!save || !ID.test(id)) return;
+  const { error } = await supabaseAdmin().from("fm_scouted").delete().eq("id", id).eq("save_id", save.id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
 }

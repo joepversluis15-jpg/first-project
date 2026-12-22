@@ -43,7 +43,7 @@ test("veldspeler: geen keepergroep en geen keeperattributen", () => {
 });
 
 test("keeper: alleen de keepergroep", () => {
-  const gk = { agility: 16, reflexes: 16, aerial_reach: 15, concentration: 14, pace: 8, acceleration: 8 };
+  const gk = { agility: 16, reflexes: 16, aerial_reach: 15, concentration: 14, handling: 14, pace: 8, acceleration: 8 };
   assert.deepEqual(shownGroups(buildTimeline([row("2027-07-01", gk)])), ["GK"]);
 });
 

@@ -1,9 +1,10 @@
-// Rekenregels voor spelersscores. Bron: de skill fm27-adviseur (community-tests FM-Arena,
-// patch 27.1.0) en het Leicester-dossier: kies op fysiek en positiekennis, niet op CA of rol-fit.
+// Rekenregels voor spelersscores. Alles hier komt uit tests met de echte FM27-match engine; de
+// bronnen en keuzes staan in docs/scoring.md.
 //
-// Positiescore (1-20) = gewogen gemiddelde van de testattributen voor die positie.
-// Impact = scoreverschil x som van de gewichten, uitgedrukt in doelsaldo per seizoen voor één
-// speler. Dat is een grove schatting op basis van community-tests.
+// Score (1-20) = hoe goed iemand is op een positie of rol, gewogen naar wat wedstrijden wint.
+// Impact = scoreverschil x impactWeight: doelsaldo per seizoen voor één speler. Grove schatting.
+
+import { ROLE_EFFECTS, type RoleEffect } from "./role-tests.ts";
 
 export type Group = "GK" | "CB" | "FB" | "DM" | "CM" | "W" | "AMC" | "ST";
 export const GROUPS: Group[] = ["GK", "CB", "FB", "DM", "CM", "W", "AMC", "ST"];
@@ -19,58 +20,121 @@ export const GROUP_LABEL: Record<Group, string> = {
   ST: "Spits",
 };
 
-// Ongeveer 0,6 punt per doelpunt doelsaldo over een seizoen (Premier League-verband).
-const PTS_PER_GD = 0.6;
-
-// caiograco: xPts per wedstrijd per attribuutpunt voor de hele selectie. Per speler (/11) en per
-// seizoen (x38) omgerekend naar punten, daarna naar doelsaldo. Het zwakst onderbouwde deel.
-const SQUAD_XPTS: Record<string, number> = {
-  acceleration: 0.068, pace: 0.062, jumping_reach: 0.035, stamina: 0.034, anticipation: 0.024,
-  work_rate: 0.022, concentration: 0.021, balance: 0.017, dribbling: 0.017,
+// Doelsaldo per seizoen per +1 op dat attribuut bij één speler: het gemiddelde van de twee
+// onafhankelijke positietests op FM-Arena (Purity, 200.000 wedstrijden; caiograco studie 13b, 84.000).
+// Attributen zonder aangetoond effect (Passing, Technique, Tackling, Marking, Crossing ...) ontbreken bewust.
+const WORK_RATE = 0.13; // caiograco, hele selectie; telt alleen onder 9 (zie CURVES)
+const AM = {
+  pace: 0.33, acceleration: 0.27, strength: 0.2, stamina: 0.18, anticipation: 0.13, dribbling: 0.13,
+  jumping_reach: 0.13, finishing: 0.1, concentration: 0.07, balance: 0.06, work_rate: WORK_RATE,
 };
-const perPlayerGd = (w: Record<string, number>) =>
-  Object.fromEntries(Object.entries(w).map(([k, v]) => [k, (v * 38) / 11 / PTS_PER_GD]));
-const ptsToGd = (w: Record<string, number>) =>
-  Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v / PTS_PER_GD]));
+const DM = {
+  acceleration: 0.25, pace: 0.19, stamina: 0.15, strength: 0.12, jumping_reach: 0.09, concentration: 0.07,
+  anticipation: 0.06, dribbling: 0.06, balance: 0.04, work_rate: WORK_RATE,
+};
+// Niet apart getest: het midden tussen DM en AM, net als Meta Scout op FM-Arena.
+const CM = Object.fromEntries(
+  Object.entries(AM).map(([k, v]) => [k, Math.round((v + ((DM as Record<string, number>)[k] ?? 0)) * 50) / 100]),
+);
 
-// Doelsaldo per seizoen per +1 op dat attribuut bij één speler.
 export const WEIGHTS: Record<Group, Record<string, number>> = {
-  // Purity, punten per seizoen -> doelsaldo
-  GK: ptsToGd({ agility: 0.5, reflexes: 0.45, aerial_reach: 0.19, concentration: 0.13 }),
-  CB: { jumping_reach: 0.35, acceleration: 0.34, pace: 0.23, stamina: 0.14, anticipation: 0.14 },
-  FB: { pace: 0.4, acceleration: 0.33, stamina: 0.28, strength: 0.15, anticipation: 0.15 },
-  DM: perPlayerGd(SQUAD_XPTS),
-  CM: perPlayerGd(SQUAD_XPTS),
-  W: { pace: 0.39, acceleration: 0.3, strength: 0.26, stamina: 0.2, anticipation: 0.15, dribbling: 0.14 },
-  AMC: { pace: 0.39, acceleration: 0.3, strength: 0.26, stamina: 0.2, anticipation: 0.15, dribbling: 0.14 },
-  ST: { pace: 0.9, jumping_reach: 0.73, acceleration: 0.7, anticipation: 0.37, stamina: 0.34, finishing: 0.27 },
+  GK: { agility: 0.8, reflexes: 0.68, aerial_reach: 0.24, concentration: 0.13, acceleration: 0.13, handling: 0.09 },
+  CB: {
+    jumping_reach: 0.4, acceleration: 0.38, pace: 0.27, stamina: 0.17, balance: 0.16, anticipation: 0.15,
+    strength: 0.12, concentration: 0.11, work_rate: WORK_RATE,
+  },
+  FB: {
+    pace: 0.38, acceleration: 0.31, stamina: 0.27, anticipation: 0.15, dribbling: 0.14, strength: 0.12,
+    concentration: 0.12, jumping_reach: 0.11, balance: 0.09, work_rate: WORK_RATE,
+  },
+  DM,
+  CM,
+  W: AM,
+  AMC: AM,
+  ST: {
+    pace: 0.68, acceleration: 0.6, jumping_reach: 0.54, stamina: 0.25, anticipation: 0.25, finishing: 0.24,
+    balance: 0.23, strength: 0.19, concentration: 0.17, dribbling: 0.1, work_rate: WORK_RATE,
+  },
 };
 
 export const ATTR_LABEL: Record<string, string> = {
   pace: "Pace", acceleration: "Acceleration", stamina: "Stamina", strength: "Strength",
   anticipation: "Anticipation", jumping_reach: "Jumping Reach", finishing: "Finishing",
   dribbling: "Dribbling", agility: "Agility", reflexes: "Reflexes", aerial_reach: "Aerial Reach",
-  concentration: "Concentration", work_rate: "Work Rate", balance: "Balance",
+  concentration: "Concentration", work_rate: "Work Rate", balance: "Balance", handling: "Handling",
 };
 
-export function impactWeight(g: Group): number {
-  return Object.values(WEIGHTS[g]).reduce((a, b) => a + b, 0);
+// ---------------------------------------------------------------- drempels
+
+// Een punt erbij is niet overal evenveel waard (caiograco, studie 12). Per attribuut: de waarde van een
+// punt tot een grens en daarboven, zo geschaald dat het gemiddelde tussen 8 en 18 precies 1 is.
+const CURVES: Record<string, { upTo: number; below: number; above: number }> = {
+  pace: { upTo: 13, below: 1.32, above: 0.68 },
+  acceleration: { upTo: 11, below: 1.39, above: 0.83 },
+  jumping_reach: { upTo: 9, below: 0.43, above: 1.06 },
+  stamina: { upTo: 4, below: 3.5, above: 1 },
+  work_rate: { upTo: 9, below: 1, above: 0 },
+};
+
+/** Effectieve waarde van een attribuut: hoeveel "gemiddelde punten" boven 1 het oplevert. */
+export function effective(attr: string, v: number): number {
+  const c = CURVES[attr];
+  if (!c) return v - 1;
+  return (Math.min(v, c.upTo) - 1) * c.below + Math.max(0, v - c.upTo) * c.above;
+}
+
+// ---------------------------------------------------------------- rollen
+
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+const weightCache = new Map<string, Record<string, number>>();
+
+/**
+ * Gewichten voor een rol binnen een positie. De roltest (DeliciousFM, 781.200 wedstrijden) zegt per rol
+ * hoeveel vier of vijf attributen opleveren. We verschuiven het positiegewicht richting die uitslag: half
+ * bij een hertest met 6.048 wedstrijden, een kwart bij 1.008 (daar zit veel ruis in), nooit meer dan 30%.
+ * Een rol die niet getest is krijgt gewoon de positiegewichten.
+ */
+export function roleWeights(g: Group, role?: string | null): Record<string, number> {
+  const tests = ROLE_EFFECTS[g];
+  const own = role ? tests?.[role] : undefined;
+  if (!tests || !own) return WEIGHTS[g];
+  const key = `${g}|${role}`;
+  const hit = weightCache.get(key);
+  if (hit) return hit;
+  const out = { ...WEIGHTS[g] };
+  for (const [attr, effect] of Object.entries(own) as [string, RoleEffect][]) {
+    if (out[attr] == null) continue;
+    const all = Object.values(tests).map((t) => t[attr]?.points).filter((x): x is number => x != null);
+    const mean = all.reduce((a, b) => a + b, 0) / all.length;
+    const shift = (effect.points - mean) / Math.max(mean, 3); // kleine gemiddelden niet opblazen
+    out[attr] *= clamp(1 + shift * (effect.retested ? 0.5 : 0.25), 0.7, 1.3);
+  }
+  weightCache.set(key, out);
+  return out;
+}
+
+export const isRoleTested = (g: Group, role?: string | null) => !!role && !!ROLE_EFFECTS[g]?.[role];
+
+const span = (w: Record<string, number>) => Object.entries(w).reduce((s, [k, x]) => s + x * effective(k, 20), 0);
+
+/** Doelsaldo per seizoen per punt score. */
+export function impactWeight(g: Group, role?: string | null): number {
+  return span(roleWeights(g, role)) / 19;
 }
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
-/** Positiescore 1-20, of null als een testattribuut ontbreekt. */
-export function groupScore(attrs: Record<string, number> | null | undefined, g: Group): number | null {
+/** Score 1-20, of null als een testattribuut ontbreekt. Alles op 1 geeft 1, alles op 20 geeft 20. */
+export function groupScore(attrs: Record<string, number> | null | undefined, g: Group, role?: string | null): number | null {
   if (!attrs) return null;
+  const w = roleWeights(g, role);
   let sum = 0;
-  let wsum = 0;
-  for (const [k, w] of Object.entries(WEIGHTS[g])) {
+  for (const [k, x] of Object.entries(w)) {
     const v = attrs[k];
     if (typeof v !== "number") return null;
-    sum += w * v;
-    wsum += w;
+    sum += x * effective(k, v);
   }
-  return round2(sum / wsum);
+  return round2(1 + (19 * sum) / span(w));
 }
 
 export type Scouted = number | { min: number; max: number };
@@ -79,20 +143,46 @@ export type Scouted = number | { min: number; max: number };
 export function rangeScore(
   attrs: Record<string, Scouted | null | undefined>,
   g: Group,
+  role?: string | null,
 ): { low: number; mid: number; high: number; coverage: number } | null {
-  let lo = 0, hi = 0, wsum = 0, total = 0;
-  for (const [k, w] of Object.entries(WEIGHTS[g])) {
-    total += w;
+  const w = roleWeights(g, role);
+  let lo = 0, mid = 0, hi = 0, known = 0;
+  const total = span(w);
+  for (const [k, x] of Object.entries(w)) {
     const v = attrs[k];
     if (v == null) continue;
     const [a, b] = typeof v === "number" ? [v, v] : [v.min, v.max];
-    lo += w * a;
-    hi += w * b;
-    wsum += w;
+    lo += x * effective(k, a);
+    mid += x * effective(k, (a + b) / 2);
+    hi += x * effective(k, b);
+    known += x * effective(k, 20);
   }
-  const coverage = wsum / total;
+  const coverage = known / total;
   if (coverage < 0.6) return null; // te weinig bekend om iets te zeggen
-  return { low: round2(lo / wsum), mid: round2((lo + hi) / 2 / wsum), high: round2(hi / wsum), coverage: round2(coverage) };
+  const s = (x: number) => round2(1 + (19 * x) / known);
+  return { low: s(lo), mid: s(mid), high: s(hi), coverage: round2(coverage) };
+}
+
+export type Reason = { key: string; value: number; norm: number; goals: number };
+
+/**
+ * Waarom een score hoog of laag is: per attribuut het verschil met de norm (de gemiddelde basisspeler op die
+ * positie), in doelsaldo per seizoen. Grootste verschil eerst.
+ */
+export function explain(
+  attrs: Record<string, Scouted | null | undefined> | null | undefined,
+  norm: Record<string, number>,
+  g: Group,
+  role?: string | null,
+): Reason[] {
+  return Object.entries(roleWeights(g, role))
+    .flatMap(([key, w]) => {
+      const raw = attrs?.[key];
+      if (raw == null || norm[key] == null) return [];
+      const value = typeof raw === "number" ? raw : (raw.min + raw.max) / 2;
+      return [{ key, value, norm: norm[key], goals: round2(w * (effective(key, value) - effective(key, norm[key]))) }];
+    })
+    .sort((a, b) => Math.abs(b.goals) - Math.abs(a.goals));
 }
 
 // ---------------------------------------------------------------- posities en opstellingen
@@ -185,7 +275,41 @@ export function groupsForPositions(codes: string[]): Group[] {
   return out;
 }
 
+// ---------------------------------------------------------------- positiekennis
+
+// Alle veldspelers op positiekennis 10 in plaats van 20 kost 0,30 xPts per wedstrijd (caiograco): ongeveer 0,19
+// doelsaldo per seizoen per punt kennis per speler. Een keeper op 10: 0,7 tegengoal per wedstrijd, dus 2,7.
+const knowledgeCost = (g: Group) => (g === "GK" ? 2.7 : 0.19);
+
+/** Hoeveel scorepunten een speler verliest doordat hij de positie niet volledig kent. */
+export function knowledgePenalty(familiarity: number, g: Group, role?: string | null): number {
+  return round2((Math.max(0, 20 - familiarity) * knowledgeCost(g)) / impactWeight(g, role));
+}
+
+/** Score op een plek: attributen voor die rol, min de aftrek voor positiekennis. */
+export function spotScore(p: Pick<Candidate, "attributes" | "positions">, spot: Spot): number | null {
+  const s = groupScore(p.attributes, spot.group, spot.role);
+  if (s == null) return null;
+  return round2(Math.max(1, s - knowledgePenalty(eligibleFamiliarity(p.positions, spot.slot), spot.group, spot.role)));
+}
+
+/**
+ * Score voor jouw eigen spelers. Op een wingplek (met bal M, zonder bal back) telt het gemiddelde van beide
+ * posities. Voor andere clubs gebruiken we spotScore: die spelen jouw tactiek niet en leren dat dus ook niet.
+ */
+export function ownScore(p: Pick<Candidate, "attributes" | "positions">, spot: Spot): number | null {
+  const wing = spot.slot === "MWBR" ? "mr" : spot.slot === "MWBL" ? "ml" : null;
+  const s = groupScore(p.attributes, spot.group, spot.role);
+  if (!wing || s == null) return spotScore(p, spot);
+  const known = (eligibleFamiliarity(p.positions, spot.slot) + (p.positions?.[wing] ?? 0)) / 2;
+  return round2(Math.max(1, s - knowledgePenalty(known, spot.group, spot.role)));
+}
+
 // ---------------------------------------------------------------- beste elf
+
+/** Een plek in de tactiek: positie, en de rol met bal die de weging bepaalt. */
+export type Spot = { slot: Slot; group: Group; role?: string | null };
+export const toSpots = (slots: Slot[]): Spot[] => slots.map((slot) => ({ slot, group: SLOT_GROUP[slot] }));
 
 export type Candidate = {
   uid: number;
@@ -202,28 +326,36 @@ export type XiSlot<P extends Candidate = Candidate> = {
   value: number;
 };
 
-/** Beste opstelling: maximaliseert de totale impact; alleen spelers met positiekennis 15+. */
-export function bestEleven<P extends Candidate>(players: P[], slots: Slot[]): XiSlot<P>[] {
-  const n = slots.length;
+/** Zoveel scorepunten beter moet een andere speler zijn voordat hij iemand van zijn plek haalt; minder is ruis. */
+const STAY = 0.15;
+
+/**
+ * Beste opstelling: maximaliseert de totale impact; alleen spelers met positiekennis 15+.
+ * current: wie nu op welke plek staat (uid -> index), zodat de elf niet om niets door elkaar schuift.
+ */
+export function bestEleven<P extends Candidate>(
+  players: P[],
+  spots: Spot[],
+  scoreOf: (p: P, spot: Spot) => number | null = spotScore,
+  current?: Map<number, number>,
+): XiSlot<P>[] {
+  const n = spots.length;
   const m = players.length + n; // n extra "leeg"-kolommen
   const BIG = 1e6;
-  const cost: number[][] = slots.map((slot) => {
-    const g = SLOT_GROUP[slot];
-    const row = players.map((p) => {
-      if (eligibleFamiliarity(p.positions, slot) < MIN_FAMILIARITY) return BIG;
-      const s = groupScore(p.attributes, g);
-      return s == null ? BIG : -s * impactWeight(g);
-    });
-    for (let j = 0; j < n; j++) row.push(0);
-    return row;
-  });
+  const scores = spots.map((spot) => players.map((p) =>
+    eligibleFamiliarity(p.positions, spot.slot) < MIN_FAMILIARITY ? null : scoreOf(p, spot)));
+  const cost = spots.map((spot, i) => [
+    ...scores[i].map((s, j) => (s == null ? BIG : -(s + (current?.get(players[j].uid) === i ? STAY : 0)) * impactWeight(spot.group, spot.role))),
+    ...new Array(n).fill(0),
+  ]);
   const assign = hungarian(cost, n, m);
-  return slots.map((slot, i) => {
-    const g = SLOT_GROUP[slot];
+  return spots.map((spot, i) => {
     const j = assign[i];
-    const p = j < players.length && cost[i][j] < BIG ? players[j] : null;
-    const score = p ? groupScore(p.attributes, g) : null;
-    return { slot, group: g, player: p, score, value: score != null ? score * impactWeight(g) : 0 };
+    const score = j < players.length ? scores[i][j] : null;
+    return {
+      slot: spot.slot, group: spot.group, player: score != null ? players[j] : null, score,
+      value: score != null ? score * impactWeight(spot.group, spot.role) : 0,
+    };
   });
 }
 

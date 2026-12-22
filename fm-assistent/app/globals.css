@@ -18,6 +18,7 @@
   --band: #dcdad4;
   --good: #0ca30c;
   --critical: #d03b3b;
+  --warn-bg: #fdf0cf;
   --pitch: #e7efe4;
   --pitch-line: #cfdcca;
 }
@@ -39,6 +40,7 @@
     --series-3: #199e70;
     --series-4: #c98500;
     --band: #383835;
+    --warn-bg: #46380f;
     --pitch: #172219;
     --pitch-line: #24332a;
   }
@@ -60,6 +62,7 @@
   --series-3: #199e70;
   --series-4: #c98500;
   --band: #383835;
+  --warn-bg: #46380f;
   --pitch: #172219;
   --pitch-line: #24332a;
 }

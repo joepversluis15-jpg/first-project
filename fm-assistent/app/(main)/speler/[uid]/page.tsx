@@ -1,108 +1,134 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { activeSave, playerHistory } from "@/lib/fm";
-import { bestShownGroup, buildTimeline, shownAttributes, shownGroups, showValue, type GroupScore } from "@/lib/history";
+import { activeSave, analyze, pctOn, playerHistory } from "@/lib/fm";
+import { bestShownGroup, buildTimeline, shownAttributes, shownGroups, showValue } from "@/lib/history";
 import { attrLabel } from "@/lib/attributes";
-import { GROUP_LABEL, WEIGHTS } from "@/lib/scoring";
+import { GROUP_LABEL, WEIGHTS, explain, rangeScore } from "@/lib/scoring";
+import { HORIZON } from "@/lib/potential";
+import { people } from "@/lib/people";
+import { loadScouted } from "@/lib/scouted";
+import { output } from "@/lib/output";
 import { nl, shortDate, signed } from "@/lib/format";
-import { Attr, Card, Table, td, th } from "../../ui";
+import { Attr, Card, Reasons, Score, Table, button } from "../../ui";
+import { Growth, type GrowthPoint } from "./growth";
 
 export default async function SpelerPage({ params }: PageProps<"/speler/[uid]">) {
   const uid = Number((await params).uid);
   if (!Number.isInteger(uid)) notFound();
   const save = (await activeSave())!;
-  const { rows, current, own } = await playerHistory(save, uid);
+  const [{ rows, current, own }, a, scouted] = await Promise.all([playerHistory(save, uid), analyze(save), loadScouted(save)]);
   if (!rows.length && !current) notFound();
+
+  const all = a ? people(a, scouted) : null;
+  const person = all ? [...all.own, ...all.scouted].find((p) => p.uid === uid) ?? null : null;
+  const rated = a?.rated.find((r) => r.p.uid === uid) ?? null;
+  const levels = a && person ? a.roles.flatMap((role) => { const l = person.level(role); return l?.fits ? [{ role, l }] : []; }).sort((x, y) => y.l.now - x.l.now) : [];
+  const top = levels[0];
 
   const timeline = buildTimeline(rows);
   const latest = timeline.at(-1);
-  const name = current?.name ?? latest!.name;
-  const positions = current?.natural_positions ?? [];
+  const positions = person?.positions ?? current?.natural_positions ?? [];
   const groups = shownGroups(timeline, positions);
-  const keeper = groups[0] === "GK";
-  const best = bestShownGroup(timeline, groups, positions);
+  const best = top?.role.group ?? bestShownGroup(timeline, groups, positions);
   const key = new Set(best ? Object.keys(WEIGHTS[best]) : []);
-  const attrs = shownAttributes(timeline, keeper);
-  const back = own ? "/selectie" : "/scouting";
+  const attrs = shownAttributes(timeline, best === "GK").sort((x, y) => Number(key.has(y)) - Number(key.has(x)));
+
+  // Groei op zijn beste rol: gemeten punten, plus de verwachting.
+  const points: GrowthPoint[] = best ? timeline.flatMap((s) => {
+    const r = rangeScore(s.attributes, best, top?.role.role);
+    return r ? [{ t: Date.parse(s.in_game_date), score: r.mid }] : [];
+  }) : [];
+  const last = points.at(-1);
+  if (last && top?.l.future != null && !(rated?.p.on_loan && rated.kind !== "verhuurd")) {
+    // Verschil optellen: de rolscore kan een aftrek voor positiekennis bevatten, de meting niet.
+    last.expected = last.score;
+    points.push({ t: last.t + HORIZON * 365.25 * 864e5, expected: last.score! + top.l.future - top.l.now });
+  }
+
+  const ratings = a?.rated.map((r) => r.stats).filter((s) => s && s.minutes >= 450 && s.rating != null).map((s) => s!.rating!) ?? [];
+  const lines = output(rated?.stats ?? null, best === "GK", ratings.length ? ratings.reduce((x, y) => x + y, 0) / ratings.length : null);
+  const st = rated?.stats;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <Link href={back} className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-          ← {own ? "Selectie" : "Scouting"}
-        </Link>
-        <h2 className="mt-1 text-lg font-semibold">{name}</h2>
-        <p className="text-xs text-[var(--text-muted)]">
-          {[current?.club_name ?? latest?.club_name, current?.age != null ? `${current.age} jaar` : null, current?.natural_positions?.join(", ")]
-            .filter(Boolean).join(" · ")}
-          {" · "}{own ? "eigen speler: exacte attributen uit de save" : "gescout: attributen zoals je scouts ze zien"}
-          {" · "}
-          <Link href={own ? `/vergelijk?a=${uid}` : `/vergelijk?b=${uid}`} className="text-[var(--accent)] hover:underline">
-            vergelijken
-          </Link>
-        </p>
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-0">
+          <Link href={own ? "/selectie" : "/scouting"} className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">← {own ? "Selectie" : "Scouting"}</Link>
+          <h1 className="text-lg font-semibold">{current?.name ?? latest!.name}</h1>
+          <p className="text-xs text-[var(--text-muted)]">
+            {[current?.age != null && `${current.age} jaar`, current?.club_name ?? latest?.club_name, positions.join(", ")].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        {person && <Link href={`/vergelijk?a=${uid}${top ? `&rol=${encodeURIComponent(top.role.key)}` : ""}`} className={`${button} ml-auto`}>Vergelijk met…</Link>}
       </div>
 
-      {!timeline.length ? (
-        <Card>
-          Nog geen momentopnamen van deze speler.{" "}
-          {own ? "Klik op Nu synchroniseren om de eerste vast te leggen." : "Die komt bij de volgende scan van een screenshot met deze speler."}
-        </Card>
-      ) : (
-        <>
-          <Card
-            title="Positiescores door de tijd"
-            sub={`Per momentopname. Tussen haakjes: het bereik bij een scoutingrapport. Groei wordt alleen getoond tussen exacte waarden.${timeline.length === 1 ? " Er is nog maar één momentopname; groei zie je na de volgende sync of scan." : ""}`}
-          >
+      <div className="grid items-start gap-3 md:grid-cols-2">
+        <Card title="Score per rol in je tactiek">
+          {levels.length === 0 ? <p className="text-sm text-[var(--text-secondary)]">Hij speelt geen positie uit je tactiek, of er zijn te weinig attributen bekend.</p> : (
             <Table>
-              <thead>
-                <tr>
-                  <th className={th}>In-game datum</th><th className={th}>Bron</th><th className={th}>Club</th><th className={th}>Leeftijd</th>
-                  {groups.map((g) => <th key={g} className={th} title={GROUP_LABEL[g]}>{g}{g === best ? " ★" : ""}</th>)}
-                  {own && <th className={th}>CA</th>}
-                </tr>
-              </thead>
+              <thead><tr><th>Rol</th><th className="num">Nu</th><th className="num">Over {HORIZON} jr</th></tr></thead>
               <tbody>
-                {timeline.map((s) => (
-                  <tr key={s.in_game_date + s.source}>
-                    <td className={`${td} tabular`}>{shortDate(s.in_game_date)}</td>
-                    <td className={`${td} text-xs text-[var(--text-secondary)]`}>{s.source === "save" ? "save" : "scout"}</td>
-                    <td className={`${td} text-xs`}>{s.club_name ?? "–"}</td>
-                    <td className={`${td} tabular`}>{s.age ?? "–"}</td>
-                    {groups.map((g) => <td key={g} className={td}><ScoreCell v={s.scores[g]} d={s.scoreDeltas[g]} /></td>)}
-                    {own && <td className={`${td} tabular text-[var(--text-muted)]`}>{s.ca ?? "–"}</td>}
-                  </tr>
-                ))}
+                {levels.map(({ role, l }) => {
+                  const c = a!.comparisons.find((x) => x.plek === role.plekken[0])!;
+                  return (
+                    <tr key={role.key}>
+                      <td><span className="font-medium">{role.label}</span> <span className="text-xs text-[var(--text-muted)]">{role.role}</span></td>
+                      <td className="num"><Score value={l.now} pct={pctOn(c, l.now)} /></td>
+                      <td className="num">{l.future != null ? <Score value={l.future} pct={pctOn(c, l.future)} /> : "?"}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </Table>
-          </Card>
+          )}
+          {top && a && person && (
+            <div className="mt-3 border-t border-[var(--border)] pt-2">
+              <h3 className="mb-1 text-xs font-semibold">Waarom, als {top.role.label}</h3>
+              <Reasons reasons={explain(person.attributes, a.norms[top.role.group] ?? {}, top.role.group, top.role.role)} max={6} />
+            </div>
+          )}
+        </Card>
 
+        <div className="flex flex-col gap-3">
           <Card
-            title="Attributen"
-            sub={best ? `Vetgedrukt: telt mee voor ${GROUP_LABEL[best]} (${best}), zijn beste positie nu.` : undefined}
+            title="Groei"
+            sub={rated ? `CA ${rated.p.ca ?? "–"}, verwacht ${rated.projectedCa ?? "–"} over ${HORIZON} jaar, PA ${rated.p.pa ?? "–"}` : "Volgens de sterren van je scouts"}
           >
+            {points.length > 1 ? (
+              <>
+                <Growth points={points} />
+                <p className="text-xs text-[var(--text-muted)]">Score als {top?.role.label ?? (best && GROUP_LABEL[best])}. Lijn is gemeten{points.at(-1)!.score == null && ", streeplijn is de verwachting"}.</p>
+              </>
+            ) : <p className="text-sm text-[var(--text-secondary)]">Nog maar één meting en geen bekende potentie. Groei zie je na de volgende sync of scan.</p>}
+          </Card>
+          {st && st.minutes > 0 && (
+            <Card title="Dit seizoen" sub={`${st.starts} keer basis, ${st.subs} keer ingevallen, ${nl(st.minutes)} minuten`}>
+              {lines.length ? <ul className="flex flex-col gap-1 text-sm">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+                : <p className="text-sm text-[var(--text-secondary)]">{st.minutes < 450 ? "Nog te weinig minuten voor een oordeel." : "Geen opvallende cijfers."}</p>}
+            </Card>
+          )}
+        </div>
+      </div>
+
+      {timeline.length > 0 && (
+        <details className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium">Alle attributen en metingen</summary>
+          <div className="mt-2">
             <Table>
               <thead>
-                <tr>
-                  <th className={th}>Attribuut</th>
-                  {timeline.map((s) => (
-                    <th key={s.in_game_date + s.source} className={`${th} text-right`}>
-                      {shortDate(s.in_game_date)}{s.source === "scout" && <span className="ml-1 font-normal">(scout)</span>}
-                    </th>
-                  ))}
-                </tr>
+                <tr><th>Attribuut</th>{timeline.map((s) => <th key={s.in_game_date + s.source} className="num">{shortDate(s.in_game_date)}{s.source === "scout" && " (scout)"}</th>)}</tr>
               </thead>
               <tbody>
                 {attrs.map((k) => (
                   <tr key={k}>
-                    <td className={`${td} ${key.has(k) ? "font-semibold" : "text-[var(--text-secondary)]"}`}>{attrLabel(k)}</td>
+                    <td className={key.has(k) ? "font-semibold" : "text-[var(--text-secondary)]"}>{attrLabel(k)}</td>
                     {timeline.map((s) => {
                       const v = s.attributes[k];
                       const d = s.deltas[k];
                       return (
-                        <td key={s.in_game_date + s.source} className={`${td} text-right`}>
-                          {typeof v === "number" ? <Attr v={v} /> : <span className="tabular">{showValue(v)}</span>}
-                          {d != null && <Delta d={d} digits={0} />}
+                        <td key={s.in_game_date + s.source} className="num">
+                          {typeof v === "number" ? <Attr v={v} /> : showValue(v)}
+                          {d != null && <span className="tabular ml-1 text-[10px]" style={{ color: d > 0 ? "var(--good)" : "var(--critical)" }}>{signed(d, 0)}</span>}
                         </td>
                       );
                     })}
@@ -110,29 +136,10 @@ export default async function SpelerPage({ params }: PageProps<"/speler/[uid]">)
                 ))}
               </tbody>
             </Table>
-          </Card>
-        </>
+            {best && <p className="mt-1 text-xs text-[var(--text-muted)]">Vet telt mee voor de score als {GROUP_LABEL[best]}.</p>}
+          </div>
+        </details>
       )}
     </div>
-  );
-}
-
-function ScoreCell({ v, d }: { v: GroupScore | undefined; d: number | undefined }) {
-  if (!v) return <span className="text-[var(--text-muted)]">–</span>;
-  const range = v.low !== v.high;
-  return (
-    <span className="tabular">
-      <span className="font-medium">{nl(v.mid, 1)}</span>
-      {range && <span className="ml-1 text-xs text-[var(--text-muted)]">({nl(v.low, 1)}–{nl(v.high, 1)})</span>}
-      {d != null && <Delta d={d} digits={1} />}
-    </span>
-  );
-}
-
-function Delta({ d, digits }: { d: number; digits: number }) {
-  return (
-    <span className="tabular ml-1 text-[10px]" style={{ color: d > 0 ? "var(--good)" : "var(--critical)" }}>
-      {signed(d, digits)}
-    </span>
   );
 }

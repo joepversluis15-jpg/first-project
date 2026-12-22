@@ -1,52 +1,43 @@
-// Eigen speler (exacte attributen uit de save) tegenover een gescoute speler (bereik uit scoutingrapport).
-import { WEIGHTS, groupsForPositions, impactWeight, rangeScore, type Group } from "./scoring.ts";
+// Twee spelers naast elkaar op één rol. Eigen spelers hebben exacte waarden, gescoute soms een bereik.
+import { impactWeight, roleWeights, type Group } from "./scoring.ts";
 
 export type Range = { min: number; max: number };
-/** Wie is beter: zeker eigen, zeker scout, gelijk, of het bereik van de scout overlapt (onzeker). */
-export type Verdict = "eigen" | "scout" | "gelijk" | "onzeker" | "onbekend";
+/** Wie is beter: zeker a, zeker b, gelijk, of het bereik overlapt (onzeker). */
+export type Better = "a" | "b" | "gelijk" | "onzeker" | "onbekend";
 
-export function verdict(own: number | null | undefined, scout: Range | null | undefined): Verdict {
-  if (own == null || scout == null) return "onbekend";
-  if (scout.min > own) return "scout";
-  if (scout.max < own) return "eigen";
-  if (scout.min === own && scout.max === own) return "gelijk";
+export function better(a: Range | null | undefined, b: Range | null | undefined): Better {
+  if (!a || !b) return "onbekend";
+  if (a.min > b.max) return "a";
+  if (b.min > a.max) return "b";
+  if (a.min === a.max && b.min === b.max) return "gelijk";
   return "onzeker";
 }
 
-export type AttrLine = { key: string; weight: number; own: number | null; scout: Range | null; verdict: Verdict };
+export const exact = (attrs: Record<string, number> | null): Record<string, Range> =>
+  Object.fromEntries(Object.entries(attrs ?? {}).map(([k, v]) => [k, { min: v, max: v }]));
 
-/** De attributen die voor deze groep tellen, zwaarste eerst. */
-export function attrLines(group: Group, own: Record<string, number> | null, scout: Record<string, Range>): AttrLine[] {
-  return Object.entries(WEIGHTS[group])
-    .sort((a, b) => b[1] - a[1])
-    .map(([key, weight]) => {
-      const o = own?.[key] ?? null;
-      const s = scout[key] ?? null;
-      return { key, weight, own: o, scout: s, verdict: verdict(o, s) };
-    });
+export type AttrLine = { key: string; weight: number; a: Range | null; b: Range | null; better: Better };
+
+/** De attributen die voor deze rol tellen, zwaarste eerst. */
+export function attrLines(group: Group, role: string | null, a: Record<string, Range>, b: Record<string, Range>): AttrLine[] {
+  return Object.entries(roleWeights(group, role))
+    .sort((x, y) => y[1] - x[1])
+    .map(([key, weight]) => ({ key, weight, a: a[key] ?? null, b: b[key] ?? null, better: better(a[key], b[key]) }));
 }
 
-export type ScoreRange = { low: number; mid: number; high: number };
+export type Level = { low: number; now: number; high: number; future: number | null };
 
-/** Doelsaldo per seizoen als de gescoute speler jouw speler op deze positie vervangt (bereik). */
-export function gdDiff(group: Group, own: number, scout: ScoreRange): ScoreRange {
-  const w = impactWeight(group);
-  const r = (x: number) => Math.round((x - own) * w * 100) / 100;
-  return { low: r(scout.low), mid: r(scout.mid), high: r(scout.high) };
-}
+/** Doelsaldo per seizoen als b in plaats van a speelt. */
+export const goalDiff = (group: Group, role: string | null, a: Level, b: Level) => (b.now - a.now) * impactWeight(group, role);
 
-export type Candidate = { uid: number; codes: string[]; attributes: Record<string, Range> };
-
-/**
- * Gescoute spelers die deze positie van nature spelen en van wie de middenscore hoger is dan jouw
- * speler. Spelers met te weinig bekende attributen (rangeScore null) vallen af. Hoogste eerst.
- */
-export function alternatives<T extends Candidate>(group: Group, ownScore: number, cands: T[], max = 10) {
-  return cands
-    .filter((c) => groupsForPositions(c.codes).includes(group))
-    .map((c) => ({ c, r: rangeScore(c.attributes, group) }))
-    .filter((x): x is { c: T; r: NonNullable<typeof x.r> } => x.r != null && x.r.mid > ownScore)
-    .sort((a, b) => b.r.mid - a.r.mid)
-    .slice(0, max)
-    .map(({ c, r }) => ({ ...c, score: r, gd: gdDiff(group, ownScore, r) }));
+/** Conclusie in één zin: wie is nu beter, en wie over drie jaar. */
+export function conclusion(a: Level & { name: string }, b: Level & { name: string }): string {
+  const side = (d: number) => (Math.abs(d) < 0.3 ? null : d > 0 ? b.name : a.name);
+  const now = side(b.now - a.now);
+  const unsure = b.low <= a.high && a.low <= b.high && (a.low !== a.high || b.low !== b.high);
+  const head = now ? `${now} is nu ${unsure ? "waarschijnlijk " : ""}beter` : "Ze zijn nu ongeveer even goed";
+  if (a.future == null || b.future == null) return `${head}. Van ${a.future == null ? a.name : b.name} is de potentie niet bekend.`;
+  const later = side(b.future - a.future);
+  if (later === now) return now ? `${head}, en blijft dat over drie jaar.` : `${head}, en over drie jaar ook.`;
+  return later ? `${head}, maar over drie jaar is ${later} beter.` : `${head}; over drie jaar zijn ze ongeveer gelijk.`;
 }

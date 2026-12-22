@@ -5,6 +5,7 @@ import { supabaseAdmin } from "./supabase/admin";
 import type { Save } from "./fm";
 import { fold, namesClose } from "./names";
 import { ATTR_KEYS } from "./attributes";
+import { cleanMoney } from "./verdict";
 
 // Model via de Vercel AI Gateway (AI_GATEWAY_API_KEY lokaal, OIDC op Vercel). Gemini 2.5 Flash valt
 // onder het gratis maandtegoed (getest op 7 dec 2026), leest screenshots goed en kost ~0,1 cent per stuk.
@@ -16,31 +17,34 @@ const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT || 150);
 
 const POSITION_CODES = ["GK", "DC", "DL", "DR", "WBL", "WBR", "DM", "MC", "ML", "MR", "AMC", "AML", "AMR", "ST"] as const;
 
-const scoutedSchema = z.object({
-  players: z.array(
-    z.object({
-      name: z.string().describe("Naam zoals in beeld"),
-      club: z.string().nullable(),
-      age: z.number().int().nullable(),
-      nationality: z.string().nullable(),
-      positions: z.array(z.enum(POSITION_CODES)).describe("Natuurlijke posities omgezet naar deze codes"),
-      position_text: z.string().nullable().describe("Positie zoals FM hem toont, bv. 'AM (RL), ST (C)'"),
-      ca_stars: z.number().nullable().describe("Huidige-vaardigheid-sterren, 0 tot 5 in stappen van 0,5"),
-      pa_stars: z.number().nullable().describe("Potentiële-vaardigheid-sterren, 0 tot 5 in stappen van 0,5"),
-      recommendation: z.string().nullable().describe("Alleen de letterbeoordeling van de scout (A t/m E, eventueel met + of -). Statuslabels zoals 'Sct', 'Inj', 'Wnt', 'Lst' zijn géén beoordeling: dan null."),
-      knowledge: z.number().int().nullable().describe("Kennisniveau in procenten, 0-100"),
-      attributes: z
-        .array(z.object({ key: z.enum(ATTR_KEYS), min: z.number().int(), max: z.number().int() }))
-        .describe("Alleen attributen met een zichtbare waarde. Exact getal: min = max. Bereik '12-15': min 12, max 15."),
-      value_text: z.string().nullable().describe("Transferwaarde zoals in beeld"),
-      asking_text: z.string().nullable().describe("Vraagprijs zoals in beeld"),
-      wage_text: z.string().nullable(),
-      contract_text: z.string().nullable().describe("Einddatum contract zoals in beeld"),
-      notes: z.string().nullable().describe("Korte samenvatting van wat de scout schrijft (pluspunten, minpunten), in het Nederlands"),
-    }),
-  ),
+const playerSchema = z.object({
+  name: z.string().describe("Naam zoals in beeld"),
+  club: z.string().nullable(),
+  age: z.number().int().nullable(),
+  nationality: z.string().nullable(),
+  positions: z.array(z.enum(POSITION_CODES)).describe("Natuurlijke posities omgezet naar deze codes"),
+  position_text: z.string().nullable().describe("Positie zoals FM hem toont, bv. 'AM (RL), ST (C)'"),
+  ca_stars: z.number().nullable().describe("Huidige-vaardigheid-sterren, 0 tot 5 in stappen van 0,5"),
+  pa_stars: z.number().nullable().describe("Potentiële-vaardigheid-sterren, 0 tot 5 in stappen van 0,5"),
+  recommendation: z.string().nullable().describe("Alleen de letterbeoordeling van de scout (A t/m E, eventueel met + of -). Statuslabels zoals 'Sct', 'Inj', 'Wnt', 'Lst' zijn géén beoordeling: dan null."),
+  knowledge: z.number().int().nullable().describe("Kennisniveau in procenten, 0-100"),
+  attributes: z
+    .array(z.object({ key: z.enum(ATTR_KEYS), min: z.number().int(), max: z.number().int() }))
+    .describe("Alleen attributen met een zichtbare waarde. Exact getal: min = max. Bereik '12-15': min 12, max 15."),
+  value_text: z.string().nullable().describe("Transferwaarde zoals in beeld"),
+  asking_text: z.string().nullable().describe("Vraagprijs zoals in beeld"),
+  wage_text: z.string().nullable(),
+  contract_text: z.string().nullable().describe("Einddatum contract zoals in beeld"),
+  notes: z.string().nullable().describe("Korte samenvatting van wat de scout schrijft (pluspunten, minpunten), in het Nederlands"),
 });
-export type ExtractedPlayer = z.infer<typeof scoutedSchema>["players"][number];
+const scoutedSchema = z.object({ players: z.array(playerSchema) });
+/** Wat de browser na jouw controle terugstuurt: dezelfde velden, plus de gekoppelde speler. */
+export const reviewSchema = z.array(playerSchema.extend({
+  name: z.string().trim().min(1).max(80),
+  attributes: z.array(z.object({ key: z.enum(ATTR_KEYS), min: z.number().int().min(1).max(20), max: z.number().int().min(1).max(20) })),
+  match_uid: z.number().int().nullable(),
+})).max(60);
+export type ExtractedPlayer = z.infer<typeof playerSchema>;
 
 const PROMPT = `Dit is een screenshot uit Football Manager 27: een scoutingrapport, spelersprofiel, shortlist of zoeklijst.
 Lees elke speler die in beeld staat uit. Neem alleen over wat zichtbaar is; verzin niets.
@@ -100,6 +104,13 @@ export type Candidate = { uid: number; name: string; club_name: string | null; a
 export function cleanGrade(g: string | null): string | null {
   const t = g?.trim().toUpperCase().replace("−", "-") ?? "";
   return /^[A-E][+-]?$/.test(t) ? t : null;
+}
+
+export async function candidateByUid(save: Save, uid: number): Promise<Candidate | null> {
+  const { data, error } = await supabaseAdmin().from("fm_players").select("uid,name,club_name,age")
+    .eq("sync_id", save.current_sync_id!).eq("uid", uid).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as Candidate | null;
 }
 
 /** Zoekt de speler in de save op naam, en bij twijfel op club en leeftijd. */
@@ -184,7 +195,7 @@ export async function saveScouted(save: Save, p: ExtractedPlayer, match: Candida
     // Gekoppeld: volledige naam en club uit de save (geen kwaliteitsgegevens, wel leesbaarder).
     name: match?.name ?? p.name, club_name: match?.club_name ?? p.club, age: p.age, nationality: p.nationality,
     position: p.position_text, ca_stars: p.ca_stars, pa_stars: p.pa_stars, recommendation: cleanGrade(p.recommendation),
-    knowledge: p.knowledge, value_text: p.value_text, asking_text: p.asking_text, wage_text: p.wage_text,
+    knowledge: p.knowledge, value_text: cleanMoney(p.value_text), asking_text: cleanMoney(p.asking_text), wage_text: cleanMoney(p.wage_text),
     contract_text: p.contract_text, notes: p.notes,
   };
   const keep = <T,>(next: T | null, prev: unknown) => (next ?? prev ?? null);

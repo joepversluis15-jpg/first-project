@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { chooseSave, setSetting, syncNow } from "./actions";
+import { chooseSave, setRole, setSetting, syncNow } from "./actions";
 
 export function SyncButton() {
   const [pending, start] = useTransition();
@@ -40,7 +40,7 @@ export function SaveSelect({ saves, current }: { saves: { id: string; name: stri
 
 export function SettingSelect({
   label, setting, value, options,
-}: { label: string; setting: "formation" | "competition_id"; value: string; options: { value: string; label: string }[] }) {
+}: { label: string; setting: "tactic" | "focus" | "competition_id"; value: string; options: { value: string; label: string }[] }) {
   const [pending, start] = useTransition();
   return (
     <label className="flex items-center gap-1 text-xs text-[var(--text-muted)]" title={label}>
@@ -49,5 +49,15 @@ export function SettingSelect({
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </label>
+  );
+}
+
+export function RoleSelect({ tactic, n, value, options }: { tactic: string; n: number; value: string; options: string[] }) {
+  const [pending, start] = useTransition();
+  return (
+    <select aria-label="Rol op deze plek" className={select} disabled={pending} value={value} onChange={(e) => start(() => setRole(tactic, n, e.target.value))}>
+      <option value="">Rol uit de save</option>
+      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
   );
 }

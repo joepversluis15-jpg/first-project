@@ -1,6 +1,6 @@
 import { requireOwner } from "@/lib/auth";
-import { activeSave, analyze, competitionName, listSaves } from "@/lib/fm";
-import { FORMATIONS } from "@/lib/scoring";
+import { activeSave, analyze, focusOf, listSaves } from "@/lib/fm";
+import { FOCUS } from "@/lib/potential";
 import { shortDate } from "@/lib/format";
 import { logout } from "../actions";
 import { localMode } from "@/lib/local";
@@ -32,15 +32,14 @@ export default async function MainLayout({ children }: LayoutProps<"/">) {
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {a && save && (
               <>
-                <SettingSelect label="Formatie" setting="formation" value={a.formation} options={Object.keys(FORMATIONS).map((f) => ({ value: f, label: f }))} />
+                {a.tactics.length > 1 && (
+                  <SettingSelect label="Tactiek" setting="tactic" value={a.tactic?.name ?? ""} options={a.tactics.map((t) => ({ value: t, label: t }))} />
+                )}
                 <SettingSelect
-                  label="Vergelijk met"
-                  setting="competition_id"
-                  value={save.settings.competition_id ? String(save.settings.competition_id) : ""}
-                  options={[
-                    { value: "", label: `vs ${competitionName(a.competition.competition_id)} (auto)` },
-                    ...a.competitions.filter((c) => c.standings.length >= 20).map((c) => ({ value: String(c.competition_id), label: `vs ${competitionName(c.competition_id)}` })),
-                  ]}
+                  label="Telt mee: vooral nu of ook later"
+                  setting="focus"
+                  value={focusOf(save)}
+                  options={Object.entries(FOCUS).map(([value, f]) => ({ value, label: `Focus: ${f.label}` }))}
                 />
               </>
             )}

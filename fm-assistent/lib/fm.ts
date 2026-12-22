@@ -6,16 +6,33 @@ import type { HistoryRow } from "./history";
 import {
   DEFAULT_FORMATION,
   FORMATIONS,
+  MIN_FAMILIARITY,
+  WEIGHTS,
   bestEleven,
+  eligibleFamiliarity,
   groupScore,
   groupsForPositions,
   impactWeight,
+  ownScore,
   percentile,
   quantile,
+  spotScore,
   type Group,
-  type Slot,
   type XiSlot,
 } from "./scoring";
+import { activeTactic, distinctRoles, fallbackPlekken, plekken, type Plek, type RawTactic, type RoleKey, type Selected } from "./tactic";
+import { blend, futureScore, isFocus, projectCa, type Focus } from "./potential";
+import { lastPlayed } from "./sync-status";
+
+export type Settings = {
+  competition_id?: number;
+  /** naam van de gekozen tactiek; leeg = de tactiek die bij je opstelling past */
+  tactic?: string;
+  /** zelf gekozen rollen: tactieknaam -> plek -> rol */
+  roles?: Record<string, Record<string, string>>;
+  focus?: Focus;
+  plan?: { out: number[]; in: string[] };
+};
 
 export type Save = {
   id: string;
@@ -28,7 +45,7 @@ export type Save = {
   nation_id: number | null;
   current_sync_id: string | null;
   synced_at: string | null;
-  settings: { formation?: string; competition_id?: number };
+  settings: Settings;
 };
 
 export type Player = {
@@ -66,6 +83,7 @@ const COMPETITION_NAMES: Record<number, string> = {
   8: "Championship",
   9: "League One",
   10: "League Two",
+  21: "Eredivisie",
   150: "National League",
 };
 export const competitionName = (id: number) => COMPETITION_NAMES[id] ?? `Competitie ${id}`;
@@ -110,7 +128,10 @@ export const listSaves = cache(async (): Promise<Save[]> => {
     .not("current_sync_id", "is", null)
     .order("synced_at", { ascending: false });
   if (error) throw new Error(error.message);
-  return (data ?? []) as Save[];
+  // De save waarin je het laatst speelde eerst (niet de laatst gesyncte: die volgorde is toeval).
+  const saves = (data ?? []) as Save[];
+  const played = await Promise.all(saves.map((s) => lastPlayed(s.name)));
+  return saves.map((s, i) => ({ s, t: played[i] ?? 0 })).sort((a, b) => b.t - a.t).map((x) => x.s);
 });
 
 export const SAVE_COOKIE = "fm_save";
@@ -204,6 +225,22 @@ export function defaultCompetition(save: Save, comps: Competition[]): { comp: Co
   return { comp: own, reason: "je huidige competitie" };
 }
 
+// ---------------------------------------------------------------- eigen club
+
+export type SeasonStats = {
+  uid: number; starts: number; subs: number; minutes: number; goals: number; assists: number; xg: number; npxg: number;
+  xa: number; clean_sheets: number; conceded: number; xg_prevented: number; mistakes: number; rating: number | null;
+};
+export type Finances = { month: string; balance: number | null; transfer_budget: number | null; wage_budget: number | null; wage_payroll: number | null };
+type ClubState = { tactics: RawTactic[]; selection: Selected[]; season_stats: SeasonStats[]; finances: Finances | null };
+
+export const loadClubState = cache((save: Save): Promise<ClubState> => bySync(`state:${save.current_sync_id}`, async () => {
+  const { data, error } = await supabaseAdmin().from("fm_club_state")
+    .select("tactics,selection,season_stats,finances").eq("sync_id", save.current_sync_id!).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as ClubState | null) ?? { tactics: [], selection: [], season_stats: [], finances: null };
+}));
+
 // ---------------------------------------------------------------- analyse
 
 export type ClubXi = {
@@ -216,60 +253,112 @@ export type ClubXi = {
   standing: Standing | null;
 };
 
+/** Jouw plek tegenover de basisspelers op die positie in de competitie. */
 export type SlotComparison = {
   index: number;
-  slot: Slot;
-  group: Group;
-  mine: XiSlot<Player>;
+  plek: Plek;
   leagueScores: number[];
+  p25: number;
   median: number;
   p75: number;
   best: number;
-  pct: number | null;
-  gainToP75: number; // doelsaldo/seizoen
+};
+
+export type Kind = "eerste" | "jeugd" | "verhuurd";
+export type SpotRating = { now: number; future: number; familiarity: number };
+/** Een eigen speler met zijn score op elke rol van je tactiek die hij kan spelen. */
+export type Rated = {
+  p: Player;
+  kind: Kind;
+  /** nummer van de plek -> score; alleen plekken met positiekennis 15+ */
+  spots: Map<number, SpotRating>;
+  /** zijn beste plek in je tactiek, of zijn beste gewone positie als hij niet in de tactiek past */
+  best: { plek: Plek | null; group: Group; now: number; future: number } | null;
+  projectedCa: number | null;
+  stats: SeasonStats | null;
 };
 
 export type Analysis = {
   save: Save;
-  formation: string;
-  slots: Slot[];
+  tactic: RawTactic | null;
+  tactics: string[];
+  /** is dit de tactiek waar je opstelling in de save bij hoort? */
+  isActiveTactic: boolean;
+  plekken: Plek[];
+  roles: RoleKey[];
   competition: Competition;
   competitionReason: string;
   competitions: Competition[];
   clubs: ClubXi[]; // gesorteerd op sterkte, inclusief jij
   own: ClubXi;
   ownRank: number;
-  slotComparisons: SlotComparison[];
+  /** jouw opstelling uit de save; null als die niet bij deze tactiek hoort */
+  lineup: XiSlot<Player>[] | null;
+  /** beste elf over drie seizoenen: eigen spelers plus wie terugkomt van verhuur, zonder huurlingen */
+  futureXi: XiSlot<Player>[];
+  comparisons: SlotComparison[];
   /** startersscores per groep in de competitie (exclusief jij), voor percentielen */
   groupScores: Record<Group, number[]>;
+  /** gemiddelde attributen van de basisspelers per positie in de competitie, voor de uitleg */
+  norms: Record<Group, Record<string, number>>;
   squad: Player[];
   loanedOut: Player[];
+  rated: Rated[];
+  finances: Finances | null;
 };
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+export const xiStrength = (xi: XiSlot<Player>[]) => xi.reduce((s, x) => s + x.value, 0);
 
-function clubXi(uid: number, name: string, isOwn: boolean, players: Player[], slots: Slot[], standing: Standing | null): ClubXi {
-  const xi = bestEleven(players, slots);
+function clubXi(uid: number, name: string, isOwn: boolean, players: Player[], spots: Plek[], standing: Standing | null, current?: Map<number, number>): ClubXi {
+  const xi = bestEleven(players, spots, isOwn ? ownScore : spotScore, current);
   return {
     club_uid: uid, name, isOwn, xi, standing,
-    strength: xi.reduce((s, x) => s + x.value, 0),
+    strength: xiStrength(xi),
     avgScore: avg(xi.filter((x) => x.score != null).map((x) => x.score!)),
   };
 }
 
-/** De hele analyse, per sync + formatie + gekozen competitie één keer uitgerekend. Niet muteren. */
+export const playerFuture = (p: Player, now: number) =>
+  p.ca != null && p.pa != null && p.age != null ? futureScore(now, p.ca, p.pa, p.age) : now;
+
+export const focusOf = (save: Save): Focus => (isFocus(save.settings.focus) ? save.settings.focus : "balans");
+
+/** De hele analyse, per sync + tactiek + rollen + competitie één keer uitgerekend. Niet muteren. */
 export const analyze = cache((save: Save): Promise<Analysis | null> => {
-  const formation = save.settings.formation && FORMATIONS[save.settings.formation] ? save.settings.formation : DEFAULT_FORMATION;
-  const key = `analysis:${save.current_sync_id}:${save.managed_club_uid}:${formation}:${save.settings.competition_id ?? "auto"}`;
-  return bySync(key, () => runAnalysis(save, formation));
+  const { tactic, roles, competition_id } = save.settings;
+  return bySync(`analysis:${save.current_sync_id}:${tactic ?? "auto"}:${JSON.stringify(roles ?? {})}:${competition_id ?? "auto"}`, () => runAnalysis(save));
 });
 
-async function runAnalysis(save: Save, formation: string): Promise<Analysis | null> {
-  const competitionParam = save.settings.competition_id;
-  const slots = FORMATIONS[formation];
+function rate(p: Player, kind: Kind, list: Plek[], stats: SeasonStats | null): Rated {
+  const spots = new Map<number, SpotRating>();
+  let best: Rated["best"] = null;
+  for (const plek of list) {
+    const familiarity = eligibleFamiliarity(p.positions, plek.slot);
+    if (familiarity < MIN_FAMILIARITY) continue;
+    const now = ownScore(p, plek);
+    if (now == null) continue;
+    const future = playerFuture(p, now);
+    spots.set(plek.n, { now, future, familiarity });
+    if (!best || now > best.now) best = { plek, group: plek.group, now, future };
+  }
+  if (!best) {
+    const g = bestGroup(p);
+    if (g) best = { plek: null, group: g.group, now: g.score, future: playerFuture(p, g.score) };
+  }
+  const projectedCa = p.ca != null && p.pa != null && p.age != null ? projectCa(p.ca, p.pa, p.age) : null;
+  return { p, kind, spots, best, projectedCa, stats };
+}
 
-  const [comps, clubs, { squad, loanedOut }] = await Promise.all([loadCompetitions(save), loadClubs(save), loadSquad(save)]);
-  const chosen = comps.find((c) => c.competition_id === competitionParam);
+async function runAnalysis(save: Save): Promise<Analysis | null> {
+  const [comps, clubs, { squad, loanedOut }, state] = await Promise.all([
+    loadCompetitions(save), loadClubs(save), loadSquad(save), loadClubState(save),
+  ]);
+  const active = activeTactic(state.tactics, state.selection, new Map(squad.map((p) => [p.uid, p.positions])));
+  const tactic = state.tactics.find((t) => t.name === save.settings.tactic) ?? active ?? state.tactics[0] ?? null;
+  const list = tactic ? plekken(tactic, save.settings.roles?.[tactic.name]) : fallbackPlekken(FORMATIONS[DEFAULT_FORMATION]);
+
+  const chosen = comps.find((c) => c.competition_id === save.settings.competition_id);
   const def = defaultCompetition(save, comps);
   const competition = chosen ?? def?.comp;
   if (!competition) return null;
@@ -278,34 +367,75 @@ async function runAnalysis(save: Save, formation: string): Promise<Analysis | nu
   const otherUids = competition.standings.map((r) => r.club_uid).filter((u) => u !== save.managed_club_uid);
   const others = await loadClubPlayers(save, otherUids);
   const byClub = new Map<number, Player[]>();
-  for (const p of others) byClub.set(p.club_uid!, [...(byClub.get(p.club_uid!) ?? []), p]);
+  for (const p of others) {
+    const xs = byClub.get(p.club_uid!);
+    if (xs) xs.push(p);
+    else byClub.set(p.club_uid!, [p]);
+  }
 
   const standingOf = (uid: number) => competition.standings.find((r) => r.club_uid === uid) ?? null;
-  const own = clubXi(save.managed_club_uid, save.managed_club_name, true, squad, slots, standingOf(save.managed_club_uid));
-  const rivals = otherUids.map((u) => clubXi(u, clubs.get(u)?.name ?? `Club ${u}`, false, byClub.get(u) ?? [], slots, standingOf(u)));
+  const isActiveTactic = tactic != null && tactic === active;
+  const current = new Map(isActiveTactic ? state.selection.filter((s) => !s.sub).map((s) => [s.uid, list.findIndex((p) => p.n === s.slot)]) : []);
+  const own = clubXi(save.managed_club_uid, save.managed_club_name, true, squad, list, standingOf(save.managed_club_uid), current);
+  const rivals = otherUids.map((u) => clubXi(u, clubs.get(u)?.name ?? `Club ${u}`, false, byClub.get(u) ?? [], list, standingOf(u)));
   const all = [own, ...rivals].sort((a, b) => b.strength - a.strength);
 
+  const starters = {} as Record<Group, Player[]>;
+  for (const c of rivals) for (const x of c.xi) if (x.player) (starters[x.group] ??= []).push(x.player);
   const groupScores = {} as Record<Group, number[]>;
-  for (const c of rivals) for (const x of c.xi) if (x.score != null) (groupScores[x.group] ??= []).push(x.score);
+  const norms = {} as Record<Group, Record<string, number>>;
+  for (const [g, ps] of Object.entries(starters) as [Group, Player[]][]) {
+    groupScores[g] = ps.map((p) => groupScore(p.attributes, g)).filter((x): x is number => x != null);
+    norms[g] = Object.fromEntries(Object.keys(WEIGHTS[g]).map((k) => [k, avg(ps.map((p) => p.attributes?.[k] ?? 0))]));
+  }
 
-  const slotComparisons = own.xi.map((mine, index) => {
-    const leagueScores = groupScores[mine.group] ?? [];
-    const p75 = quantile(leagueScores, 0.75);
+  const comparisons = list.map((plek, index): SlotComparison => {
+    // Alle basisspelers op die positie, beoordeeld op jouw rol.
+    const leagueScores = (starters[plek.group] ?? []).map((p) => groupScore(p.attributes, plek.group, plek.role)).filter((x): x is number => x != null);
     return {
-      index, slot: mine.slot, group: mine.group, mine, leagueScores,
-      median: quantile(leagueScores, 0.5),
-      p75,
+      index, plek, leagueScores,
+      p25: quantile(leagueScores, 0.25), median: quantile(leagueScores, 0.5), p75: quantile(leagueScores, 0.75),
       best: leagueScores.length ? Math.max(...leagueScores) : NaN,
-      pct: mine.score != null ? percentile(mine.score, leagueScores) : null,
-      gainToP75: Math.max(0, (p75 - (mine.score ?? 0)) * impactWeight(mine.group)),
     };
   });
 
+  const byUid = new Map(squad.map((p) => [p.uid, p]));
+  const lineup = isActiveTactic && state.selection.some((s) => !s.sub)
+    ? list.map((plek): XiSlot<Player> => {
+        const p = byUid.get(state.selection.find((s) => !s.sub && s.slot === plek.n)?.uid ?? -1) ?? null;
+        const score = p ? ownScore(p, plek) : null;
+        return { slot: plek.slot, group: plek.group, player: p, score, value: (score ?? 0) * impactWeight(plek.group, plek.role) };
+      })
+    : null;
+
+  const stats = new Map(state.season_stats.map((s) => [s.uid, s]));
+  const rated = [
+    ...squad.map((p) => rate(p, p.team_slot === 0 ? "eerste" : "jeugd", list, stats.get(p.uid) ?? null)),
+    ...loanedOut.map((p) => rate(p, "verhuurd", list, null)),
+  ];
+
+  const later = bestEleven([...squad.filter((p) => !p.on_loan), ...loanedOut], list, (p, spot) => {
+    const s = ownScore(p, spot);
+    return s == null ? null : playerFuture(p, s);
+  }, current);
+
   return {
-    save, formation, slots, competition, competitionReason: reason, competitions: comps,
-    clubs: all, own, ownRank: all.indexOf(own) + 1, slotComparisons, groupScores, squad, loanedOut,
+    save, tactic, tactics: state.tactics.map((t) => t.name), isActiveTactic, plekken: list, roles: distinctRoles(list),
+    competition, competitionReason: reason, competitions: comps,
+    clubs: all, own, ownRank: all.indexOf(own) + 1, lineup, futureXi: later, comparisons, groupScores, norms,
+    squad, loanedOut, rated, finances: state.finances,
   };
 }
+
+/** Eén cijfer uit nu en later. Een huurling vertrekt, dus bij hem telt alleen nu. */
+export const totalOf = (r: Rated, s: { now: number; future: number }, focus: Focus) =>
+  blend(s.now, r.p.on_loan && r.kind !== "verhuurd" ? null : s.future, focus);
+
+/** Percentiel van een score op een plek, tegenover de basisspelers in de competitie. */
+export const pctOn = (c: SlotComparison, score: number | null) =>
+  score == null || !c.leagueScores.length ? null : percentile(score, c.leagueScores);
+/** Doelsaldo per seizoen tussen twee scores op een plek. */
+export const goalsOn = (plek: Plek, diff: number) => diff * impactWeight(plek.group, plek.role);
 
 /** Beste positie van een speler: de groep (met 15+ positiekennis) waar zijn score het hoogst is. */
 export function bestGroup(p: Player): { group: Group; score: number } | null {
@@ -343,52 +473,4 @@ export async function playerHistory(save: Save, uid: number) {
   } | null;
   const own = !!current && (current.club_uid === save.managed_club_uid || current.loan_parent_club_uid === save.managed_club_uid);
   return { rows: (hist.data ?? []) as HistoryRow[], current, own };
-}
-
-// ---------------------------------------------------------------- gescoute spelers
-
-export type ScoutedPlayer = {
-  player_uid: number; name: string; club_name: string | null; age: number | null; knowledge: number | null;
-  recommendation: string | null; attributes: Record<string, { min: number; max: number }>; value_text: string | null;
-  wage_text: string | null; contract_text: string | null; extra: { positions?: string[] } | null;
-};
-/** Alleen niet-kwaliteitsinfo uit de save, nooit attributen van spelers van andere clubs. */
-export type ScoutSaveInfo = {
-  uid: number; club_uid: number | null; club_name: string | null; age: number | null;
-  natural_positions: string[] | null; wage: number | null; contract_end: string | null; transfer_value: number | null;
-};
-
-/**
- * Gescoute spelers die aan de save gekoppeld zijn, met hun huidige club en posities uit de save.
- * club: de huidige club (het rapport kan van voor een transfer zijn). codes: posities uit het
- * rapport, anders uit de save. inCompetition: speelt bij een club in de vergelijkingscompetitie
- * (niet bij jou).
- */
-export async function scoutedWithInfo(save: Save, competition: Competition) {
-  const db = supabaseAdmin();
-  const { data, error } = await db.from("fm_scouted")
-    .select("player_uid,name,club_name,age,knowledge,recommendation,attributes,value_text,wage_text,contract_text,extra")
-    .eq("save_id", save.id).not("player_uid", "is", null);
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as ScoutedPlayer[];
-  const info = new Map<number, ScoutSaveInfo>();
-  if (rows.length) {
-    const { data: p, error: e2 } = await db.from("fm_players")
-      .select("uid,club_uid,club_name,age,natural_positions,wage,contract_end,transfer_value")
-      .eq("sync_id", save.current_sync_id!).in("uid", rows.map((s) => s.player_uid));
-    if (e2) throw new Error(e2.message);
-    for (const r of (p ?? []) as ScoutSaveInfo[]) info.set(r.uid, r);
-  }
-  const clubs = new Set(competition.standings.map((s) => s.club_uid));
-  clubs.delete(save.managed_club_uid);
-  return rows.map((s) => {
-    const i = info.get(s.player_uid) ?? null;
-    return {
-      ...s,
-      info: i,
-      club: i?.club_name ?? s.club_name,
-      codes: s.extra?.positions?.length ? s.extra.positions : i?.natural_positions ?? [],
-      inCompetition: i?.club_uid != null && clubs.has(i.club_uid),
-    };
-  });
 }

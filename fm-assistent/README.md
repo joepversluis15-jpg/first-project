@@ -1,6 +1,6 @@
 # FM Assistent
 
-Website bij je Football Manager 27-save: **Selectie**, **Competitie** en **Scouting**.
+Website bij je Football Manager 27-save: **Team**, **Selectie**, **Scouting** en **Competitie**.
 Next.js + Supabase, net als het Garmin-dashboard.
 
 ## Onderdelen
@@ -59,23 +59,21 @@ npm run dev
 npm test        # rekenregels
 ```
 
+## Schermen
+
+- **Team**: je tactiek uit de save op het veld, met en zonder bal. Je eigen opstelling, je beste elf en je elf over
+  drie jaar. Klik op een plek voor de ranglijst en de reden. Daaronder aandachtspunten (`lib/signals.ts`).
+- **Selectie**: elke speler met zijn score per rol. Filter op rol, sorteer, klap uit.
+- **Scouting**: plak een screenshot, controleer wat er gelezen is, sla op. Kaarten met een oordeel tegenover je eigen
+  basisspeler (`lib/verdict.ts`), shortlist en notities.
+- **Transferplan** (`/plan`): wie weg, wie erbij, en wat dat doet met je elf en je salarisruimte (`lib/plan.ts`).
+- **Competitie**: alle clubs in jouw tactiek, op sterkte.
+- **Vergelijk** (`/vergelijk`) en **spelersprofiel** (`/speler/<uid>`): via een speler. Elke sync en elke scan legt een
+  meting vast in `fm_player_history`; scores worden bij het tonen uitgerekend.
+
+Keuzes in de kop (tactiek, focus) en zelf gekozen rollen staan bij de save in `fm_saves.settings`.
+
 ## Hoe er gerekend wordt
 
-- **Positiescore (1-20)**: gewogen gemiddelde van de attributen die in community-tests wedstrijden
-  winnen (FM-Arena, patch 27.1.0): vooral Pace, Acceleration en Stamina, voor spitsen en centrale
-  verdedigers ook Jumping Reach. CA telt niet mee.
-- **Beste elf**: optimale verdeling over de formatie, alleen spelers met positiekennis 15+.
-- **Doelsaldo**: scoreverschil x som van de positiegewichten. Een grove schatting, geschikt voor de
-  rangorde, niet als voorspelling.
-- **Geschiedenis per speler** (`/speler/<uid>`, klik op een naam): elke sync legt je eigen spelers vast
-  (exact, tabel `fm_player_history`, bron `save`), elke scan een gescoute speler (bereik, bron `scout`).
-  Eén momentopname per speler per in-game datum. Scores worden bij het tonen uitgerekend, dus een
-  nieuwe weging geldt ook voor het verleden.
-- **Vergelijk** (`/vergelijk`): een eigen speler (save) tegenover een gescoute speler van een club in je
-  vergelijkingscompetitie (scoutingrapport, met bereik). Plus de beste gescoute alternatieven op die positie.
-  Van de andere speler komen alleen club, posities, salaris, contract en waarde uit de save.
-- **Grafieken** (`/grafieken`): positiescore en Pace + Acceleration per positie, en positiescore tegenover
-  salaris met trendlijn (vanaf 5 spelers). Eigen selectie (exact) en gescoute spelers (bereik); de
-  stippellijn per positie is de mediaan van de basisspelers in de competitie. Klik op een punt voor het verloop.
-- **Scouting**: alleen wat je scouts zien (screenshots). Echte attributen uit de save worden alleen
-  gebruikt voor je eigen selectie en voor clubtotalen in de competitievergelijking.
+Zie [docs/scoring.md](docs/scoring.md), met bronnen en wat er onzeker aan is. Het ontwerp staat in
+[docs/ontwerp-2026-12-22.md](docs/ontwerp-2026-12-22.md).

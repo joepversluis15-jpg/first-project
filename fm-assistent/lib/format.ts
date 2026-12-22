@@ -15,7 +15,11 @@ export function shortDate(iso: string | null | undefined): string {
   return new Date(iso + (iso.length === 10 ? "T00:00:00" : "")).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" });
 }
 
-export const signed = (x: number, digits = 1) => `${x > 0 ? "+" : x < 0 ? "−" : "±"}${nl(Math.abs(x), digits)}`;
+export const signed = (x: number, digits = 1) => {
+  const text = nl(Math.abs(x), digits);
+  // Wat op nul afrondt is geen plus of min.
+  return Number(text.replace(",", ".")) === 0 ? `±${text}` : `${x > 0 ? "+" : "−"}${text}`;
+};
 
 const STATUS: Record<string, string> = {
   STAR_PLAYER: "Sterspeler", IMPORTANT_PLAYER: "Belangrijk", REGULAR_STARTER: "Basisspeler",

@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { uploadScreenshot, type UploadResult } from "./actions";
+import { button } from "../ui";
+import { Stars } from "./cards";
+import { findPlayer, readScreenshot, saveReviewed, type Review } from "./actions";
 
-type Item = { id: number; label: string; state: "bezig" | "klaar" | "fout"; result?: UploadResult };
+type Item = { id: number; state: "bezig" | "controle" | "fout"; message?: string; players: Review[]; preview: string };
+type Key = { key: string; label: string };
 
 /** Verkleint een screenshot tot max. 2000 px breed als JPEG, zodat hij snel en binnen de limiet gaat. */
 async function shrink(file: Blob): Promise<Blob> {
@@ -16,31 +19,40 @@ async function shrink(file: Blob): Promise<Blob> {
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/jpeg", 0.9));
 }
 
-export function Upload() {
+export function Upload({ keys }: { keys: Key[] }) {
   const [items, setItems] = useState<Item[]>([]);
   const [drag, setDrag] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const queue = useRef(Promise.resolve());
   const next = useRef(0);
+  const patch = useCallback((id: number, change: Partial<Item>) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...change } : x))), []);
 
   const add = useCallback((files: Blob[]) => {
+    setDone(null);
     for (const f of files) {
       if (!f.type.startsWith("image/")) continue;
       const id = ++next.current;
-      setItems((xs) => [{ id, label: `Screenshot ${id}`, state: "bezig" }, ...xs]);
+      setItems((xs) => [...xs, { id, state: "bezig", players: [], preview: URL.createObjectURL(f) }]);
       // Eén voor één, zodat de AI-aanroepen elkaar niet in de weg zitten.
       queue.current = queue.current.then(async () => {
         try {
           const fd = new FormData();
           fd.set("image", await shrink(f), "screenshot.jpg");
-          const result = await uploadScreenshot(fd);
-          setItems((xs) => xs.map((x) => (x.id === id ? { ...x, state: result.ok ? "klaar" : "fout", result } : x)));
+          const r = await readScreenshot(fd);
+          if (!r.ok) patch(id, { state: "fout", message: r.message });
+          else if (!r.players.length) patch(id, { state: "fout", message: "Geen speler gevonden op dit screenshot." });
+          else patch(id, { state: "controle", players: r.players });
         } catch (e) {
-          const message = e instanceof Error ? e.message : "Uploaden mislukt";
-          setItems((xs) => xs.map((x) => (x.id === id ? { ...x, state: "fout", result: { ok: false, message } } : x)));
+          patch(id, { state: "fout", message: e instanceof Error ? e.message : "Uploaden mislukt" });
         }
       });
     }
-  }, []);
+  }, [patch]);
+
+  const remove = (item: Item) => {
+    URL.revokeObjectURL(item.preview);
+    setItems((xs) => xs.filter((x) => x.id !== item.id));
+  };
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -55,39 +67,140 @@ export function Upload() {
   }, [add]);
 
   return (
-    <div>
+    <div className="flex flex-col gap-2">
       <label
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); add([...e.dataTransfer.files]); }}
-        className={`flex cursor-pointer flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-lg border-2 border-dashed px-3 py-2 text-center text-sm ${drag ? "border-[var(--accent)] bg-[var(--surface-2)]" : "border-[var(--border)]"}`}
+        className={`flex cursor-pointer flex-wrap items-center justify-center gap-x-2 rounded-lg border-2 border-dashed px-3 py-3 text-center text-sm focus-within:border-[var(--accent)] ${drag ? "border-[var(--accent)] bg-[var(--surface-2)]" : "border-[var(--border)]"}`}
       >
-        <span className="font-medium">Scoutingrapport toevoegen: plak een screenshot (Ctrl+V, werkt overal op deze pagina), sleep of kies een bestand</span>
-        <span className="text-xs text-[var(--text-muted)]">Rapport, profiel of shortlist uit FM, meerdere tegelijk mag. Alleen wat je scouts zien telt.</span>
+        <span className="font-medium">Plak een screenshot met Ctrl+V</span>
+        <span className="text-[var(--text-secondary)]">of sleep of kies een bestand. Een spelersprofiel geeft de beste beoordeling.</span>
         <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only" onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
       </label>
-      {items.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-1 text-sm">
-          {items.map((it) => (
-            <li key={it.id} className="flex flex-wrap gap-x-2">
-              <span className="text-[var(--text-muted)]">{it.label}:</span>
-              {it.state === "bezig" && <span className="text-[var(--text-secondary)]">wordt uitgelezen…</span>}
-              {it.state === "fout" && it.result && !it.result.ok && <span className="text-[var(--critical)]">{it.result.message}</span>}
-              {it.state === "klaar" && it.result?.ok && (
-                it.result.players.length === 0 ? <span className="text-[var(--text-secondary)]">geen speler gevonden</span> :
-                <span>
-                  {it.result.players.map((p, i) => (
-                    <span key={i}>
-                      {i > 0 && ", "}
-                      {p.name} <span className="text-[var(--text-muted)]">({p.status}{p.matched ? "" : ", niet gekoppeld aan save"})</span>
-                    </span>
-                  ))}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      {done && <p role="status" className="text-sm text-[var(--good)]">{done}</p>}
+      {items.map((it) => it.state === "controle"
+        ? <ReviewPanel key={it.id} item={it} keys={keys} onDone={(m) => { setDone(m); remove(it); }} onCancel={() => remove(it)} />
+        : (
+          <div key={it.id} className="flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element -- lokale voorvertoning, geen bestand op de server */}
+            <img src={it.preview} alt="" className="h-9 w-16 rounded object-cover" />
+            {it.state === "bezig" ? <span role="status">Screenshot wordt uitgelezen…</span> : (
+              <><span className="text-[var(--critical)]">{it.message}</span><button type="button" className={`${button} ml-auto`} onClick={() => remove(it)}>Sluiten</button></>
+            )}
+          </div>
+        ))}
     </div>
+  );
+}
+
+const field = "rounded-md border border-[var(--border)] bg-[var(--page)] px-2 py-1 text-xs";
+const show = (a?: { min: number; max: number }) => (!a ? "" : a.min === a.max ? String(a.min) : `${a.min}-${a.max}`);
+/** "14" of "12-15"; null als het geen geldige waarde is. */
+function parseRange(text: string): { min: number; max: number } | null {
+  const m = text.trim().match(/^(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?$/);
+  if (!m) return null;
+  const a = Number(m[1]), b = Number(m[2] ?? m[1]);
+  return a >= 1 && b >= 1 && a <= 20 && b <= 20 ? { min: Math.min(a, b), max: Math.max(a, b) } : null;
+}
+
+function ReviewPanel({ item, keys, onDone, onCancel }: { item: Item; keys: Key[]; onDone: (m: string) => void; onCancel: () => void }) {
+  const [players, setPlayers] = useState(item.players);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const edit = (i: number, change: Partial<Review>) => setPlayers((xs) => xs.map((x, j) => (j === i ? { ...x, ...change } : x)));
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await saveReviewed(players.map(({ match, ...p }) => ({ ...p, match_uid: match?.uid ?? null })));
+      if (r.ok) onDone(r.message);
+      else setError(r.message);
+    } catch {
+      setError("Opslaan mislukt. Probeer het opnieuw.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="rounded-xl border-2 border-[var(--accent)] bg-[var(--surface-1)] p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-semibold">Klopt dit?</h2>
+        <a href={item.preview} target="_blank" rel="noreferrer" className="text-xs text-[var(--accent)] hover:underline">Screenshot bekijken</a>
+        <span className="ml-auto flex gap-2">
+          <button type="button" className={button} onClick={onCancel} disabled={busy}>Weggooien</button>
+          <button type="button" onClick={save} disabled={busy || !players.length} className="rounded-md bg-[var(--accent)] px-3 py-1 text-xs font-medium text-white disabled:opacity-60">
+            {busy ? "Opslaan…" : players.length === 1 ? "Speler opslaan" : `${players.length} spelers opslaan`}
+          </button>
+        </span>
+      </div>
+      {error && <p role="alert" className="mt-2 text-xs text-[var(--critical)]">{error}</p>}
+      <ul className="mt-2 flex flex-col divide-y divide-[var(--border)]">
+        {players.map((p, i) => <ReviewRow key={i} p={p} keys={keys} single={players.length === 1} onChange={(c) => edit(i, c)} onRemove={() => setPlayers((xs) => xs.filter((_, j) => j !== i))} />)}
+      </ul>
+    </section>
+  );
+}
+
+function ReviewRow({ p, keys, single, onChange, onRemove }: { p: Review; keys: Key[]; single: boolean; onChange: (c: Partial<Review>) => void; onRemove: () => void }) {
+  const [open, setOpen] = useState(single);
+  const [bad, setBad] = useState<string | null>(null);
+  const gk = p.positions.includes("GK");
+  const GK = ["agility", "reflexes", "aerial_reach", "handling", "concentration", "acceleration"];
+  const mine = keys.filter((k) => (gk ? GK.includes(k.key) : !["agility", "reflexes", "aerial_reach", "handling"].includes(k.key)));
+  const missing = mine.filter((k) => !p.attributes.some((a) => a.key === k.key));
+  const doubts = [
+    !p.match && "niet gevonden in je save, controleer de naam",
+    !p.positions.length && !p.match && "positie onbekend",
+    (p.ca_stars == null || p.pa_stars == null) && "sterren ontbreken, zonder telt potentie niet mee",
+    missing.length > 0 && `niet zichtbaar: ${missing.map((k) => k.label).join(", ")}`,
+  ].filter(Boolean);
+
+  const setAttr = (key: string, text: string) => {
+    const others = p.attributes.filter((a) => a.key !== key);
+    if (text.trim() === "") { setBad(null); return onChange({ attributes: others }); }
+    const r = parseRange(text);
+    if (!r) return setBad(key);
+    setBad(null);
+    onChange({ attributes: [...others, { key: key as Review["attributes"][number]["key"], ...r }] });
+  };
+
+  return (
+    <li className="py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <input aria-label="Naam" defaultValue={p.name} className={`${field} w-44 font-medium`}
+          onBlur={async (e) => {
+            const name = e.target.value.trim();
+            if (!name || name === p.name) return;
+            onChange({ name });
+            onChange({ match: await findPlayer({ ...p, name }) });
+          }} />
+        <span className="text-xs text-[var(--text-secondary)]">
+          {p.match ? <>{p.match.name}, {p.match.club_name ?? "zonder club"}{p.match.age ? `, ${p.match.age} jaar` : ""}</> : p.club ?? "club onbekend"}
+          {p.positions.length > 0 && ` · ${p.positions.join(", ")}`}
+        </span>
+        <span className="ml-auto flex items-center gap-3 text-xs">
+          <Stars label="Nu" value={p.ca_stars} onChange={(v) => onChange({ ca_stars: v })} />
+          <Stars label="Potentie" value={p.pa_stars} onChange={(v) => onChange({ pa_stars: v })} />
+          <button type="button" className={button} aria-expanded={open} onClick={() => setOpen(!open)}>Attributen {open ? "▴" : "▾"}</button>
+          {!single && <button type="button" className="text-[var(--text-muted)] hover:text-[var(--critical)]" onClick={onRemove} aria-label={`${p.name} niet opslaan`}>✕</button>}
+        </span>
+      </div>
+      {doubts.length > 0 && <p className="mt-1 text-xs text-[var(--text-secondary)]">Let op: {doubts.join("; ")}.</p>}
+      {open && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {mine.map((k) => (
+            <label key={k.key} className="flex w-24 flex-col text-[11px] text-[var(--text-muted)]">
+              {k.label}
+              <input defaultValue={show(p.attributes.find((a) => a.key === k.key))} placeholder="?" inputMode="numeric" aria-invalid={bad === k.key}
+                onBlur={(e) => setAttr(k.key, e.target.value)} className={`${field} tabular text-[var(--text-primary)] ${bad === k.key ? "!border-[var(--critical)]" : ""}`} />
+            </label>
+          ))}
+          {bad && <p className="w-full text-xs text-[var(--critical)]">Vul een getal van 1 tot 20 in, of een bereik zoals 12-15.</p>}
+        </div>
+      )}
+    </li>
   );
 }

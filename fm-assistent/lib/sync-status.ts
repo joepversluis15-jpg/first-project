@@ -23,3 +23,13 @@ export async function unsyncedSaveTime(saveName: string, syncedAt: string | null
     return null; // bestand hernoemd of map anders: geen waarschuwing
   }
 }
+
+/** Wanneer deze save voor het laatst is opgeslagen (ms), of null als het bestand hier niet staat. */
+export async function lastPlayed(saveName: string): Promise<number | null> {
+  if (!localMode()) return null;
+  try {
+    return (await stat(path.join(GAMES_DIR, `${saveName}.fm`))).mtimeMs;
+  } catch {
+    return null;
+  }
+}

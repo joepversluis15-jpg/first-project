@@ -1,220 +1,115 @@
 import Link from "next/link";
-import { activeSave, analyze, bestGroup, competitionName, scoutedWithInfo } from "@/lib/fm";
-import { GROUPS, GROUP_LABEL, groupScore, rangeScore, type Group } from "@/lib/scoring";
-import { alternatives, attrLines, gdDiff, verdict, type Verdict } from "@/lib/compare";
+import { activeSave, analyze, pctOn } from "@/lib/fm";
+import { loadScouted } from "@/lib/scouted";
+import { people, type Person } from "@/lib/people";
+import { attrLines, better, conclusion, goalDiff, type Range } from "@/lib/compare";
 import { attrLabel } from "@/lib/attributes";
-import { money, nl, shortDate, signed } from "@/lib/format";
-import { Attr, Card, Table, td, th } from "../ui";
-
-type Scouted = Awaited<ReturnType<typeof scoutedWithInfo>>[number];
-
-const select = "rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-sm text-[var(--text-primary)]";
+import { GROUP_LABEL } from "@/lib/scoring";
+import { nl, signed } from "@/lib/format";
+import { Attr, Card, Score, Table } from "../ui";
+import { Pick } from "./pick";
 
 export default async function VergelijkPage({ searchParams }: PageProps<"/vergelijk">) {
   const save = (await activeSave())!;
-  const sp = await searchParams;
-  const a = await analyze(save);
+  const [a, scouted, sp] = await Promise.all([analyze(save), loadScouted(save), searchParams]);
   if (!a) return <Card>Geen competitiedata gevonden in deze save.</Card>;
-
-  // Gescoute spelers bij clubs in je vergelijkingscompetitie (behalve je eigen club).
-  const scoutedAll = await scoutedWithInfo(save, a.competition);
-  const info = new Map(scoutedAll.map((s) => [s.player_uid, s.info]));
-  const codesOf = (s: Scouted) => s.codes;
-  const clubOf = (s: Scouted) => s.club; // huidige club; het rapport kan van voor een transfer zijn
-  const scouted = scoutedAll.filter((s) => s.inCompetition).sort((x, y) => x.name.localeCompare(y.name));
-  const outside = scoutedAll.length - scouted.length;
-
-  const squad = [...a.squad].sort((x, y) => x.name.localeCompare(y.name));
-  const own = squad.find((p) => String(p.uid) === sp.a) ?? null;
-  const other = scouted.find((s) => String(s.player_uid) === sp.b) ?? null;
-  const ownBest = own ? bestGroup(own) : null;
-  const group: Group = GROUPS.includes(sp.groep as Group) ? (sp.groep as Group) : ownBest?.group ?? "CB";
-  const ownScore = own ? groupScore(own.attributes, group) : null;
-  const otherScore = other ? rangeScore(other.attributes, group) : null;
-  const comp = competitionName(a.competition.competition_id);
+  const all = people(a, scouted);
+  const everyone = [...all.own, ...all.scouted];
+  const find = (x: unknown) => everyone.find((p) => String(p.uid) === x) ?? null;
+  const one = find(sp.a), two = find(sp.b);
+  // Zonder gekozen rol: de rol waar de eerste speler het best past.
+  const first = one ?? two;
+  const role = a.roles.find((r) => r.key === sp.rol)
+    ?? (first && a.roles.map((r) => ({ r, l: first.level(r) })).filter((x) => x.l?.fits).sort((x, y) => y.l!.now - x.l!.now)[0]?.r)
+    ?? a.roles[0];
+  const comparison = a.comparisons.find((c) => c.plek === role.plekken[0])!;
+  const query = { a: one ? String(one.uid) : "", b: two ? String(two.uid) : "", rol: role.key };
+  const groups = [
+    { label: "Jouw spelers", options: all.own.map((p) => ({ value: String(p.uid), label: p.name })) },
+    { label: "Gescout", options: all.scouted.map((p) => ({ value: String(p.uid), label: `${p.name} (${p.club ?? "zonder club"})` })) },
+  ];
+  const la = one?.level(role) ?? null, lb = two?.level(role) ?? null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card
-        title="Speler vergelijken"
-        sub={`Jouw speler (exacte attributen uit de save) tegenover een gescoute speler van een club in de ${comp} (wat je scouts zien). ${scouted.length} gescoute spelers in de ${comp}${outside ? `, ${outside} elders (niet te kiezen)` : ""}.`}
-      >
-        <form className="flex flex-wrap items-end gap-3 text-sm" action="/vergelijk">
-          <label className="flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
-            Jouw speler
-            <select name="a" defaultValue={own ? String(own.uid) : ""} className={select}>
-              <option value="">Kies…</option>
-              {squad.map((p) => <option key={p.uid} value={p.uid}>{p.name}{p.team_slot !== 0 ? " (jeugd/res.)" : ""}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
-            Gescoute speler
-            <select name="b" defaultValue={other ? String(other.player_uid) : ""} className={select}>
-              <option value="">Kies… (of bekijk alternatieven)</option>
-              {scouted.map((s) => <option key={s.player_uid} value={s.player_uid}>{s.name} · {clubOf(s) ?? "?"}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
-            Positie
-            <select name="groep" defaultValue={group} className={select}>
-              {GROUPS.map((g) => <option key={g} value={g}>{GROUP_LABEL[g]}</option>)}
-            </select>
-          </label>
-          <button className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm text-white">Vergelijk</button>
-        </form>
-      </Card>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <Pick label="Speler 1" name="a" value={query.a} query={query} groups={groups} />
+        <Pick label="Speler 2" name="b" value={query.b} query={query} groups={groups} />
+        <Pick label="Als" name="rol" value={role.key} query={query} groups={[{ label: "Rollen in je tactiek", options: a.roles.map((r) => ({ value: r.key, label: `${r.label}${r.role ? ` (${r.role})` : ""}` })) }]} />
+      </div>
 
-      {typeof sp.b === "string" && sp.b !== "" && !other && (
-        <Card>
-          {(() => {
-            const s = scoutedAll.find((x) => String(x.player_uid) === sp.b);
-            return s
-              ? `${s.name} speelt niet bij een club in de ${comp}${clubOf(s) ? ` (nu: ${clubOf(s)})` : ""}. Vergelijken kan alleen met spelers uit je competitie.`
-              : "Deze speler is niet gescout in deze save.";
-          })()}
-        </Card>
-      )}
-
-      {own && other && (
+      {!one || !two ? <p className="py-4 text-sm text-[var(--text-secondary)]">Kies twee spelers. Dat kunnen eigen spelers zijn, gescoute spelers, of een van elk.</p> : (
         <>
-          <Card title={`${own.name} tegenover ${other.name}`} sub={`Als ${GROUP_LABEL[group]}. Groen = zeker beter; bij een bereik dat jouw waarde overlapt is het onzeker.`}>
-            <Table>
-              <thead>
-                <tr><th className={th}></th><th className={th}>{own.name}</th><th className={th}>{other.name}</th><th className={th}>Beter</th></tr>
-              </thead>
-              <tbody>
-                <Line label="Club" a={own.club_name ?? "–"} b={clubOf(other) ?? "–"} />
-                <Line label="Leeftijd" a={own.age ?? "–"} b={other.age ?? info.get(other.player_uid)?.age ?? "–"} />
-                <Line label="Posities" a={(own.natural_positions ?? []).join(", ") || "–"} b={codesOf(other).join(", ") || "–"} />
-                <Line label="Salaris" a={own.wage != null ? `${money(own.wage)} p/w` : "–"} b={other.wage_text ?? (info.get(other.player_uid)?.wage != null ? `${money(info.get(other.player_uid)!.wage)} p/w` : "–")} />
-                <Line label="Contract tot" a={shortDate(own.contract_end)} b={other.contract_text ?? shortDate(info.get(other.player_uid)?.contract_end)} />
-                <Line label="Waarde" a={money(own.transfer_value)} b={other.value_text ?? money(info.get(other.player_uid)?.transfer_value)} />
-                <Line label="Scoutkennis" a="–" b={other.knowledge != null ? `${other.knowledge}%${other.recommendation ? ` · ${other.recommendation}` : ""}` : "–"} />
-                <tr>
-                  <td className={`${td} font-medium`}>Score {group}</td>
-                  <td className={`${td} tabular font-medium`}>{ownScore != null ? nl(ownScore, 1) : "–"}</td>
-                  <td className={`${td} tabular font-medium`}>
-                    {otherScore ? <>{nl(otherScore.mid, 1)}{otherScore.low !== otherScore.high && <span className="ml-1 text-xs font-normal text-[var(--text-muted)]">({nl(otherScore.low, 1)}–{nl(otherScore.high, 1)})</span>}</> : "te weinig bekend"}
-                  </td>
-                  <td className={td}><VerdictTag v={ownScore != null && otherScore ? scoreVerdict(ownScore, otherScore) : "onbekend"} a={own.name} b={other.name} /></td>
-                </tr>
-                {ownScore != null && otherScore && (() => {
-                  const gd = gdDiff(group, ownScore, otherScore);
-                  return (
-                    <tr>
-                      <td className={`${td} font-medium`}>Doelsaldo/seizoen</td>
-                      <td className={`${td} text-xs text-[var(--text-muted)]`} colSpan={2}>
-                        als {other.name} {own.name} vervangt: <span className="tabular font-medium" style={{ color: gd.mid > 0 ? "var(--good)" : gd.mid < 0 ? "var(--critical)" : undefined }}>{signed(gd.mid)}</span>
-                        {gd.low !== gd.high && <> (tussen {signed(gd.low)} en {signed(gd.high)})</>}
-                      </td>
-                      <td className={td}></td>
-                    </tr>
-                  );
-                })()}
-              </tbody>
-            </Table>
+          <Card>
+            <p className="text-sm font-medium">
+              {la && lb ? conclusion({ ...la, name: one.name }, { ...lb, name: two.name }) : `Van ${la ? two.name : one.name} zijn te weinig attributen bekend om te vergelijken.`}
+            </p>
+            {la && lb && <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{two.name} in plaats van {one.name} als {role.role ?? GROUP_LABEL[role.group]}: ongeveer {signed(goalDiff(role.group, role.role, la, lb))} doelsaldo per seizoen, nu.</p>}
+            {[[one, la], [two, lb]].map(([p, l]) => l && !(l as NonNullable<typeof la>).fits && (
+              <p key={(p as Person).uid} className="mt-1 text-xs text-[var(--critical)]">{(p as Person).name} speelt deze positie nu niet; de score geldt pas als hij haar leert.</p>
+            ))}
+            <div className="mt-3 grid grid-cols-2 gap-4">
+              {([[one, la], [two, lb]] as const).map(([p, l]) => (
+                <div key={p.uid}>
+                  <Link href={`/speler/${p.uid}`} className="text-sm font-semibold hover:text-[var(--accent)] hover:underline">{p.name}</Link>
+                  <div className="truncate text-xs text-[var(--text-muted)]">{[p.age && `${p.age} jaar`, p.club, p.positions.join(", ")].filter(Boolean).join(" · ")}</div>
+                  <dl className="mt-2 flex gap-5">
+                    <div><dt className="text-[11px] text-[var(--text-muted)]">Nu</dt><dd><Score value={l?.now} pct={l ? pctOn(comparison, l.now) : null} big /></dd></div>
+                    <div><dt className="text-[11px] text-[var(--text-muted)]">Over 3 jaar</dt><dd>{l?.future != null ? <Score value={l.future} pct={pctOn(comparison, l.future)} big /> : <span className="text-2xl text-[var(--text-muted)]">?</span>}</dd></div>
+                  </dl>
+                  {l && l.low !== l.high && <p className="text-xs text-[var(--text-muted)]">Volgens je scouts tussen {nl(l.low, 1)} en {nl(l.high, 1)}</p>}
+                </div>
+              ))}
+            </div>
           </Card>
 
-          <Card title={`Attributen die tellen voor ${GROUP_LABEL[group]}`} sub="Gewicht = doelsaldo per seizoen per punt. Zwaarste eerst.">
+          <Card title="Attributen die tellen" sub={`Voor ${role.role ?? GROUP_LABEL[role.group]}, belangrijkste eerst. Vet is zeker beter.`}>
             <Table>
-              <thead>
-                <tr><th className={th}>Attribuut</th><th className={th}>Gewicht</th><th className={th}>{own.name}</th><th className={th}>{other.name}</th><th className={th}>Beter</th></tr>
-              </thead>
+              <thead><tr><th>Attribuut</th><th className="num">{one.name}</th><th className="num">{two.name}</th></tr></thead>
               <tbody>
-                {attrLines(group, own.attributes, other.attributes).map((l) => (
+                {attrLines(role.group, role.role, one.attributes, two.attributes).map((l) => (
                   <tr key={l.key}>
-                    <td className={td}>{attrLabel(l.key)}</td>
-                    <td className={`${td} tabular text-[var(--text-muted)]`}>{nl(l.weight, 2)}</td>
-                    <td className={td}><Attr v={l.own} /></td>
-                    <td className={`${td} tabular`}>{l.scout ? (l.scout.min === l.scout.max ? <Attr v={l.scout.min} /> : `${l.scout.min}–${l.scout.max}`) : <span className="text-[var(--text-muted)]">onbekend</span>}</td>
-                    <td className={td}><VerdictTag v={l.verdict} a={own.name} b={other.name} /></td>
+                    <td>{attrLabel(l.key)}</td>
+                    <td className={`num ${l.better === "a" ? "font-bold" : ""}`}><Value r={l.a} /></td>
+                    <td className={`num ${l.better === "b" ? "font-bold" : ""}`}><Value r={l.b} /></td>
                   </tr>
                 ))}
               </tbody>
             </Table>
           </Card>
 
-          <Card title="Alle posities" sub="Score per positiegroep. Handig als de gescoute speler op een andere plek beter past.">
-            <Table>
-              <thead>
-                <tr><th className={th}>Positie</th><th className={th}>{own.name}</th><th className={th}>{other.name}</th><th className={th}>Beter</th></tr>
-              </thead>
-              <tbody>
-                {GROUPS.map((g) => {
-                  const o = groupScore(own.attributes, g);
-                  const s = rangeScore(other.attributes, g);
-                  return (
-                    <tr key={g} className={g === group ? "bg-[var(--surface-2)]" : undefined}>
-                      <td className={td}>{GROUP_LABEL[g]}</td>
-                      <td className={`${td} tabular`}>{o != null ? nl(o, 1) : "–"}</td>
-                      <td className={`${td} tabular`}>{s ? `${nl(s.mid, 1)}${s.low !== s.high ? ` (${nl(s.low, 1)}–${nl(s.high, 1)})` : ""}` : "te weinig bekend"}</td>
-                      <td className={td}><VerdictTag v={o != null && s ? scoreVerdict(o, s) : "onbekend"} a={own.name} b={other.name} /></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </Table>
-          </Card>
-        </>
-      )}
-
-      {own && ownScore != null && (() => {
-        const alts = alternatives(group, ownScore, scouted.map((s) => ({ ...s, uid: s.player_uid, codes: codesOf(s) })));
-        return (
-          <Card
-            title={`Betere alternatieven voor ${own.name} als ${GROUP_LABEL[group]}`}
-            sub={`Gescoute spelers in de ${comp} die deze positie van nature spelen en een hogere middenscore hebben dan ${nl(ownScore, 1)}.`}
-          >
-            {alts.length ? (
+          <details className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium">Andere rollen, waarde en contract</summary>
+            <div className="mt-2">
               <Table>
-                <thead>
-                  <tr><th className={th}>Speler</th><th className={th}>Club</th><th className={th}>Leeftijd</th><th className={th}>Score</th><th className={th}>Doelsaldo</th><th className={th}>Kennis</th><th className={th}></th></tr>
-                </thead>
+                <thead><tr><th /><th className="num">{one.name}</th><th className="num">{two.name}</th></tr></thead>
                 <tbody>
-                  {alts.map((x) => (
-                    <tr key={x.uid}>
-                      <td className={td}><Link href={`/speler/${x.uid}`} className="hover:text-[var(--accent)] hover:underline">{x.name}</Link></td>
-                      <td className={`${td} text-xs text-[var(--text-secondary)]`}>{clubOf(x) ?? "–"}</td>
-                      <td className={`${td} tabular`}>{x.age ?? "–"}</td>
-                      <td className={`${td} tabular`}>{nl(x.score.mid, 1)}{x.score.low !== x.score.high && <span className="ml-1 text-xs text-[var(--text-muted)]">({nl(x.score.low, 1)}–{nl(x.score.high, 1)})</span>}</td>
-                      <td className={`${td} tabular text-[var(--good)]`}>{signed(x.gd.mid)}</td>
-                      <td className={`${td} tabular`}>{x.knowledge != null ? `${x.knowledge}%` : "–"}</td>
-                      <td className={td}>
-                        <Link href={`/vergelijk?a=${own.uid}&b=${x.uid}&groep=${group}`} className="text-xs text-[var(--accent)] hover:underline">vergelijk</Link>
-                      </td>
-                    </tr>
-                  ))}
+                  {a.roles.map((r) => {
+                    const x = one.level(r), y = two.level(r);
+                    if (!x?.fits && !y?.fits) return null;
+                    const b = better(x && { min: x.low, max: x.high }, y && { min: y.low, max: y.high });
+                    return (
+                      <tr key={r.key}>
+                        <td>{r.label}</td>
+                        <td className={`num ${b === "a" ? "font-bold" : ""}`}>{x?.fits ? nl(x.now, 1) : <span className="text-[var(--text-muted)]">speelt hij niet</span>}</td>
+                        <td className={`num ${b === "b" ? "font-bold" : ""}`}>{y?.fits ? nl(y.now, 1) : <span className="text-[var(--text-muted)]">speelt hij niet</span>}</td>
+                      </tr>
+                    );
+                  })}
+                  <tr><td>Waarde of vraagprijs</td><td className="num">{one.facts.waarde}</td><td className="num">{two.facts.waarde}</td></tr>
+                  <tr><td>Salaris per week</td><td className="num">{one.facts.salaris}</td><td className="num">{two.facts.salaris}</td></tr>
+                  <tr><td>Contract tot</td><td className="num">{one.facts.contract}</td><td className="num">{two.facts.contract}</td></tr>
                 </tbody>
               </Table>
-            ) : (
-              <p className="text-sm text-[var(--text-secondary)]">Geen gescoute speler in de {comp} die op deze positie beter is. Scout meer spelers op deze positie via de Scouting-pagina.</p>
-            )}
-          </Card>
-        );
-      })()}
+            </div>
+          </details>
+        </>
+      )}
     </div>
   );
 }
 
-/** Oordeel op de getoonde waarden (1 decimaal): 14,46 tegen 14,54 is "gelijk", niet "beter". */
-const r1 = (x: number) => Math.round(x * 10) / 10;
-const scoreVerdict = (own: number, s: { low: number; high: number }) => verdict(r1(own), { min: r1(s.low), max: r1(s.high) });
-
-function Line({ label, a, b }: { label: string; a: React.ReactNode; b: React.ReactNode }) {
-  return (
-    <tr>
-      <td className={`${td} text-[var(--text-secondary)]`}>{label}</td>
-      <td className={`${td} text-xs`}>{a}</td>
-      <td className={`${td} text-xs`}>{b}</td>
-      <td className={td}></td>
-    </tr>
-  );
-}
-
-function VerdictTag({ v, a, b }: { v: Verdict; a: string; b: string }) {
-  if (v === "eigen") return <span className="text-xs text-[var(--good)]">{a}</span>;
-  if (v === "scout") return <span className="text-xs text-[var(--good)]">{b}</span>;
-  if (v === "gelijk") return <span className="text-xs text-[var(--text-muted)]">gelijk</span>;
-  if (v === "onzeker") return <span className="text-xs text-[var(--text-muted)]">onzeker</span>;
-  return <span className="text-xs text-[var(--text-muted)]">–</span>;
+function Value({ r }: { r: Range | null }) {
+  if (!r) return <span className="font-normal text-[var(--text-muted)]">onbekend</span>;
+  return r.min === r.max ? <Attr v={r.min} /> : <span className="tabular">{r.min}–{r.max}</span>;
 }
