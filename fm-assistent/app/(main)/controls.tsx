@@ -17,16 +17,16 @@ export function SyncButton() {
         onClick={() => start(async () => setResult(await syncNow()))}
         disabled={pending}
         title="Leest je save opnieuw in (duurt ongeveer anderhalve minuut)"
-        className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1.5 text-sm hover:bg-[var(--surface-2)] disabled:opacity-60"
+        className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-2.5 py-1 text-xs hover:bg-[var(--surface-2)] disabled:opacity-60"
       >
-        {pending ? "Bezig… (± 1,5 min)" : "Nu synchroniseren"}
+        {pending ? "Bezig… (± 1,5 min)" : "↻ Sync"}
       </button>
     </div>
   );
 }
 
 const select =
-  "rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-sm text-[var(--text-primary)] disabled:opacity-60";
+  "rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-1.5 py-1 text-xs text-[var(--text-primary)] disabled:opacity-60";
 
 export function SaveSelect({ saves, current }: { saves: { id: string; name: string }[]; current: string }) {
   const [pending, start] = useTransition();
@@ -43,9 +43,9 @@ export function SettingSelect({
 }: { label: string; setting: "formation" | "competition_id"; value: string; options: { value: string; label: string }[] }) {
   const [pending, start] = useTransition();
   return (
-    <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-      {label}
-      <select className={select} disabled={pending} value={value} onChange={(e) => start(() => setSetting(setting, e.target.value))}>
+    <label className="flex items-center gap-1 text-xs text-[var(--text-muted)]" title={label}>
+      <span className="hidden 2xl:inline">{label}</span>
+      <select aria-label={label} className={select} disabled={pending} value={value} onChange={(e) => start(() => setSetting(setting, e.target.value))}>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </label>

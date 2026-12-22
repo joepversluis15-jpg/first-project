@@ -26,6 +26,15 @@ bouwt alleen opnieuw (~30 s) als er sinds de laatste build iets in `app/`, `lib/
 veranderde. Na een codewijziging: klik op "FM Assistent stoppen" en daarna weer op "FM Assistent".
 `start-fm.cmd dev` start de ontwikkelmodus met hot reload (veel langzamer, alleen voor het aanpassen van code).
 
+## Snelheid
+
+- Alle data van een sync (selectie, clubs, competities, spelers van rivalen) en de analyse zelf staan in een
+  geheugencache in `lib/fm.ts`, met `sync_id` in de sleutel. Een sync is onveranderlijk, dus die cache raakt
+  nooit verouderd; een nieuwe sync krijgt vanzelf nieuwe sleutels. Alleen de scoutingrapporten (die je zelf
+  toevoegt) worden bij elk bezoek opgehaald.
+- Tabellen sorteren en filteren in de browser (`app/(main)/data-table.tsx`), zonder nieuw verzoek naar de server.
+- Opmaak van tabelcellen staat in `globals.css` (`.dt`), niet op elke cel: scheelt veel HTML.
+
 ## Sync los draaien
 
 Eenmalig: `sync/.env` aanmaken op basis van `sync/.env.example`.

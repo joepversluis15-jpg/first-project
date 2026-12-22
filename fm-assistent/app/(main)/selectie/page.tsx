@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { activeSave, analyze, bestGroup, competitionName, type Player } from "@/lib/fm";
-import { FORMATIONS, GROUP_LABEL, SLOT_LABEL, impactWeight, percentile, eligibleFamiliarity, wingWarning, MIN_FAMILIARITY, groupScore, type Slot } from "@/lib/scoring";
+import { GROUPS, GROUP_LABEL, SLOT_LABEL, impactWeight, percentile, eligibleFamiliarity, MIN_FAMILIARITY, groupScore, type Group } from "@/lib/scoring";
 import { money, nl, pct10k, shortDate, signed, squadStatus } from "@/lib/format";
-import { Attr, Card, Pct, Score, Stat, Table, td, th } from "../ui";
-import { SettingSelect } from "../controls";
+import { Attr, Card, Pct, Score, Stats, Table } from "../ui";
+import { DataTable, type Column, type Row } from "../data-table";
+import { Pitch } from "./pitch";
+
+const ATTRS = [
+  ["pace", "Pac", "Pace"], ["acceleration", "Acc", "Acceleration"], ["stamina", "Sta", "Stamina"],
+  ["strength", "Str", "Strength"], ["anticipation", "Ant", "Anticipation"], ["jumping_reach", "JR", "Jumping Reach"],
+] as const;
 
 export default async function SelectiePage() {
   const save = (await activeSave())!;
@@ -14,180 +20,193 @@ export default async function SelectiePage() {
   const priorities = [...a.slotComparisons].filter((s) => s.gainToP75 > 0.05).sort((x, y) => y.gainToP75 - x.gainToP75);
   const compName = competitionName(a.competition.competition_id);
 
-  // Hele selectie: beste positie, score en percentiel tegenover de basisspelers in de competitie.
-  const rows = a.squad
-    .map((p) => {
-      const best = bestGroup(p);
-      return { p, best, pct: best ? percentile(best.score, a.groupScores[best.group] ?? []) : null };
-    })
-    .sort((x, y) => (y.best?.score ?? 0) - (x.best?.score ?? 0));
+  // Per plek de beste twee vervangers met 15+ positiekennis (niet de basisspeler zelf).
+  const alternatives = new Map(a.slotComparisons.map((s) => [s.index, a.squad
+    .filter((p) => p.uid !== s.mine.player?.uid && eligibleFamiliarity(p.positions, s.slot) >= MIN_FAMILIARITY)
+    .map((p) => ({ name: p.name, score: groupScore(p.attributes, s.group) }))
+    .filter((x): x is { name: string; score: number } => x.score != null)
+    .sort((x, y) => y.score - x.score)
+    .slice(0, 2)]));
 
-  // Diepte per plek: de beste drie kandidaten met 15+ positiekennis.
-  const depth = (slot: Slot) =>
-    a.squad
-      .filter((p) => eligibleFamiliarity(p.positions, slot) >= MIN_FAMILIARITY)
-      .map((p) => ({ p, s: groupScore(p.attributes, a.own.xi.find((x) => x.slot === slot)!.group) }))
-      .filter((x) => x.s != null)
-      .sort((x, y) => y.s! - x.s!)
-      .slice(0, 3);
+  // Hele selectie plus verhuurde spelers in één tabel; de knoppen erboven filteren.
+  const players: { p: Player; kind: "eerste" | "jeugd" | "verhuurd" }[] = [
+    ...a.squad.map((p) => ({ p, kind: p.team_slot === 0 ? "eerste" as const : "jeugd" as const })),
+    ...a.loanedOut.map((p) => ({ p, kind: "verhuurd" as const })),
+  ];
+  const counts = { eerste: 0, jeugd: 0, verhuurd: 0 };
+  for (const x of players) counts[x.kind]++;
+
+  const columns: Column[] = [
+    { key: "name", label: "Speler" },
+    { key: "age", label: "Lft", num: true, asc: true },
+    { key: "pos", label: "Posities" },
+    { key: "best", label: "Beste positie" },
+    { key: "score", label: "Score", num: true, title: "Positiescore op zijn beste positie (1-20)" },
+    { key: "pct", label: "Perc.", num: true, title: `Percentiel tegenover de basisspelers op die positie in de ${compName}` },
+    ...ATTRS.map(([k, l, t]) => ({ key: k, label: l, title: t, num: true })),
+    { key: "ca", label: "CA", num: true, title: "Ter info: telt niet mee in de score" },
+    { key: "sharp", label: "Sharp", num: true },
+    { key: "status", label: "Status" },
+    { key: "contract", label: "Contract", asc: true },
+    { key: "value", label: "Waarde", num: true },
+  ];
+
+  const rows: Row[] = players.map(({ p, kind }) => {
+    const best = bestGroup(p);
+    const pct = best && kind !== "verhuurd" ? percentile(best.score, a.groupScores[best.group] ?? []) : null;
+    const end = kind === "verhuurd" || p.on_loan ? p.loan_end : p.contract_end;
+    return {
+      id: p.uid,
+      tags: [kind, ...(best ? [best.group] : [])],
+      search: `${p.name} ${(p.natural_positions ?? []).join(" ")}`,
+      cells: {
+        name: { v: p.name, n: <PlayerName p={p} xi={xiUids.has(p.uid)} /> },
+        age: p.age,
+        pos: { v: (p.natural_positions ?? []).join(", "), n: <span className="text-xs text-[var(--text-secondary)]">{(p.natural_positions ?? []).join(", ")}</span> },
+        best: { v: best?.group ?? null, n: best ? <span className="text-xs">{GROUP_LABEL[best.group]}</span> : null },
+        score: { v: best?.score ?? null, n: <Score value={best?.score} /> },
+        pct: { v: pct, n: <Pct value={pct} /> },
+        ...Object.fromEntries(ATTRS.map(([k]) => [k, { v: p.attributes?.[k] ?? null, n: <Attr v={p.attributes?.[k]} /> }])),
+        ca: { v: p.ca, n: <span className="text-[var(--text-muted)]">{p.ca ?? "–"}</span> },
+        sharp: { v: p.sharpness, n: pct10k(p.sharpness) },
+        status: {
+          v: kind === "verhuurd" ? "verhuurd" : squadStatus(p.squad_status),
+          n: <span className="text-xs text-[var(--text-secondary)]">{kind === "verhuurd" ? `verhuurd aan ${p.club_name}` : squadStatus(p.squad_status)}</span>,
+        },
+        contract: {
+          v: end ?? null,
+          n: <span className="text-xs text-[var(--text-secondary)]">{kind === "verhuurd" ? `terug ${shortDate(end)}` : p.on_loan ? `huur t/m ${shortDate(end)}` : shortDate(end)}</span>,
+        },
+        value: { v: p.transfer_value, n: <span className="text-xs">{money(p.transfer_value)}</span> },
+      },
+    };
+  });
+
+  const groupOptions = GROUPS.filter((g) => rows.some((r) => r.tags!.includes(g)));
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <SettingSelect label="Formatie" setting="formation" value={a.formation} options={Object.keys(FORMATIONS).map((f) => ({ value: f, label: f }))} />
-        <SettingSelect
-          label="Vergelijk met"
-          setting="competition_id"
-          value={save.settings.competition_id ? String(save.settings.competition_id) : ""}
-          options={[
-            { value: "", label: `Automatisch (${compName})` },
-            ...a.competitions.filter((c) => c.standings.length >= 20).map((c) => ({ value: String(c.competition_id), label: competitionName(c.competition_id) })),
+    <div className="flex flex-col gap-3">
+      <Stats
+        items={[
+          { label: `Sterkte beste elf in ${compName}`, value: `${a.ownRank}e`, note: `van ${a.clubs.length} · ${a.competitionReason}` },
+          { label: "Gem. positiescore beste elf", value: nl(a.own.avgScore, 1), note: `competitie: ${nl(a.clubs.reduce((s, c) => s + c.avgScore, 0) / a.clubs.length, 1)}` },
+          { label: "Eerste elftal", value: counts.eerste, note: `${a.squad.filter((p) => p.on_loan).length} gehuurd · ${counts.verhuurd} verhuurd · ${counts.jeugd} jeugd/res.` },
+          {
+            label: "Grootste gat",
+            value: priorities[0] ? SLOT_LABEL[priorities[0].slot] : "–",
+            note: priorities[0] ? `${signed(priorities[0].gainToP75)} doelsaldo met een top-25%-speler` : "geen duidelijke zwakke plek",
+          },
+        ]}
+      />
+
+      <div className="grid gap-3 lg:grid-cols-5">
+        <Card
+          className="lg:col-span-3"
+          title={`Beste elf (${a.formation})`}
+          right={<Legend />}
+          sub={`Positiekennis ${MIN_FAMILIARITY}+. Kleur en percentiel: tegenover de basisspelers op die positie in de ${compName}. Wijs een speler aan voor mediaan, top 25% en alternatieven.`}
+        >
+          <Pitch slots={a.slotComparisons} alternatives={alternatives} />
+        </Card>
+
+        <Card
+          className="lg:col-span-2"
+          title="Waar de meeste winst zit"
+          sub="Doelsaldo per seizoen als de basisspeler vervangen wordt door iemand op het niveau van de beste 25% in de competitie."
+        >
+          {priorities.length ? (
+            <ol className="flex flex-col divide-y divide-[var(--border)] text-sm">
+              {priorities.slice(0, 6).map((s) => (
+                <li key={s.index} className="flex items-baseline gap-2 py-1.5">
+                  <span className="w-12 shrink-0 font-medium">{SLOT_LABEL[s.slot]}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-[var(--text-secondary)]">
+                    {s.mine.player?.name ?? "niemand"} <span className="tabular">{s.mine.score != null ? nl(s.mine.score, 1) : "–"}</span>
+                    {" → "}<span className="tabular">≥ {nl(s.p75, 1)}</span>
+                  </span>
+                  <span className="tabular shrink-0 font-semibold text-[var(--good)]">{signed(s.gainToP75)}</span>
+                  <Link href={`/scouting?plek=${s.slot}`} className="shrink-0 text-xs text-[var(--accent)] hover:underline">scout</Link>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-sm text-[var(--text-secondary)]">Geen plek waar een top-25%-speler duidelijk winst oplevert.</p>
+          )}
+          {priorities[0] && (
+            <p className="mt-2 text-xs text-[var(--text-muted)]">
+              Elk punt positiescore op {SLOT_LABEL[priorities[0].slot]} is ongeveer {nl(impactWeight(priorities[0].group), 1)} doelsaldo per seizoen.
+              Zoek op Pace en Acceleration{priorities[0].group === "ST" || priorities[0].group === "CB" ? ", en Jumping Reach" : ""}.
+            </p>
+          )}
+          <details className="mt-3 border-t border-[var(--border)] pt-2">
+            <summary className="cursor-pointer text-xs font-medium text-[var(--text-secondary)]">Cijfers per plek</summary>
+            <div className="mt-2">
+              <Table>
+                <thead>
+                  <tr><th>Plek</th><th>Speler</th><th className="num">Score</th><th className="num">Perc.</th><th className="num">Mediaan</th><th className="num">Top 25%</th></tr>
+                </thead>
+                <tbody>
+                  {a.slotComparisons.map((s) => (
+                    <tr key={s.index}>
+                      <td className="font-medium">{SLOT_LABEL[s.slot]}</td>
+                      <td className="max-w-40 truncate">{s.mine.player?.name ?? <span className="text-[var(--critical)]">niemand</span>}</td>
+                      <td className="num"><Score value={s.mine.score} /></td>
+                      <td className="num"><Pct value={s.pct} /></td>
+                      <td className="num text-[var(--text-secondary)]"><Score value={s.median} /></td>
+                      <td className="num text-[var(--text-secondary)]"><Score value={s.p75} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+          </details>
+        </Card>
+      </div>
+
+      <Card title="Selectie" sub="Klik op een kolomkop om te sorteren. CA staat er ter info bij maar telt niet mee.">
+        <DataTable
+          columns={columns}
+          rows={rows}
+          initialSort={{ key: "score", dir: -1 }}
+          searchable
+          maxHeight="calc(100vh - 110px)"
+          filters={[
+            {
+              initial: "eerste",
+              options: [
+                { value: "eerste", label: `Eerste elftal ${counts.eerste}` },
+                { value: "jeugd", label: `Jeugd/reserves ${counts.jeugd}` },
+                ...(counts.verhuurd ? [{ value: "verhuurd", label: `Verhuurd ${counts.verhuurd}` }] : []),
+                { value: "", label: "Alles" },
+              ],
+            },
+            {
+              label: "Beste positie",
+              options: [{ value: "", label: "Alle" }, ...groupOptions.map((g: Group) => ({ value: g, label: g, title: GROUP_LABEL[g] }))],
+            },
           ]}
         />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label={`Sterkte beste elf in ${compName}`} value={`${a.ownRank}e`} note={`van ${a.clubs.length} · ${a.competitionReason}`} />
-        <Stat label="Gemiddelde positiescore" value={nl(a.own.avgScore, 1)} note={`competitie: ${nl(a.clubs.reduce((s, c) => s + c.avgScore, 0) / a.clubs.length, 1)}`} />
-        <Stat label="Eerste elftal" value={a.squad.filter((p) => p.team_slot === 0).length} note={`${a.squad.filter((p) => p.on_loan).length} gehuurd · ${a.loanedOut.length} verhuurd · ${a.squad.filter((p) => p.team_slot !== 0).length} jeugd/reserves`} />
-        <Stat label="Grootste gat" value={priorities[0] ? SLOT_LABEL[priorities[0].slot] : "–"} note={priorities[0] ? `${signed(priorities[0].gainToP75)} doelsaldo bij een top-25%-speler` : "geen duidelijke zwakke plek"} />
-      </div>
-
-      <Card
-        title={`Beste elf (${a.formation})`}
-        sub={`Gekozen op testattributen per positie, alleen spelers met positiekennis ${MIN_FAMILIARITY}+. Percentiel = tegenover de basisspelers op die positie in de ${compName}.`}
-      >
-        <Table>
-          <thead>
-            <tr>
-              <th className={th}>Plek</th><th className={th}>Speler</th><th className={th}>Score</th><th className={th}>Percentiel</th>
-              <th className={th}>Mediaan comp.</th><th className={th}>Top 25%</th><th className={th}>Alternatieven</th>
-            </tr>
-          </thead>
-          <tbody>
-            {a.slotComparisons.map((s) => (
-              <tr key={s.index}>
-                <td className={`${td} font-medium`}>{SLOT_LABEL[s.slot]}</td>
-                <td className={td}>
-                  {s.mine.player ? <PlayerName p={s.mine.player} /> : <span className="text-[var(--critical)]">niemand met 15+ positiekennis</span>}
-                  {s.mine.player && wingWarning(s.mine.player.positions, s.slot) && (
-                    <span className="ml-1 text-[10px] text-[var(--critical)]" title="Met bal speelt dit slot op het middenveld: daar mist hij positiekennis">{wingWarning(s.mine.player.positions, s.slot)}</span>
-                  )}
-                </td>
-                <td className={td}><Score value={s.mine.score} /></td>
-                <td className={td}><Pct value={s.pct} /></td>
-                <td className={`${td} text-[var(--text-secondary)]`}><Score value={s.median} /></td>
-                <td className={`${td} text-[var(--text-secondary)]`}><Score value={s.p75} /></td>
-                <td className={`${td} text-xs text-[var(--text-secondary)]`}>
-                  {depth(s.slot).filter((d) => d.p.uid !== s.mine.player?.uid).slice(0, 2).map((d) => `${d.p.name} (${nl(d.s!, 1)})`).join(", ") || "–"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
       </Card>
-
-      {priorities.length > 0 && (
-        <Card title="Waar de meeste winst zit" sub="Doelsaldo per seizoen als je de basisspeler vervangt door iemand op het niveau van de beste 25% in de competitie. Grove schatting op basis van community-tests.">
-          <ol className="flex flex-col gap-2 text-sm">
-            {priorities.slice(0, 5).map((s, i) => (
-              <li key={s.index} className="flex flex-wrap items-baseline gap-x-2">
-                <span className="tabular w-5 text-[var(--text-muted)]">{i + 1}.</span>
-                <span className="font-medium">{SLOT_LABEL[s.slot]} · {GROUP_LABEL[s.group]}</span>
-                <span className="tabular text-[var(--good)]">{signed(s.gainToP75)} doelsaldo</span>
-                <span className="text-[var(--text-secondary)]">
-                  nu {s.mine.player?.name ?? "niemand"} ({s.mine.score != null ? nl(s.mine.score, 1) : "–"}), doel ≥ {nl(s.p75, 1)}
-                </span>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-3 text-xs text-[var(--text-muted)]">
-            Elk punt positiescore op {SLOT_LABEL[priorities[0].slot]} is ongeveer {nl(impactWeight(priorities[0].group), 1)} doelsaldo per seizoen waard. Zoek op Pace en Acceleration{priorities[0].group === "ST" || priorities[0].group === "CB" ? ", en Jumping Reach" : ""}.
-          </p>
-        </Card>
-      )}
-
-      <SquadTable title={`Eerste elftal (${rows.filter((r) => r.p.team_slot === 0).length})`} rows={rows.filter((r) => r.p.team_slot === 0)} xiUids={xiUids} />
-      <details className="rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] p-4">
-        <summary className="cursor-pointer text-sm font-medium">Jeugd en reserves ({rows.filter((r) => r.p.team_slot !== 0).length})</summary>
-        <div className="mt-3">
-          <SquadTable rows={rows.filter((r) => r.p.team_slot !== 0)} xiUids={xiUids} bare />
-        </div>
-      </details>
-
-      {a.loanedOut.length > 0 && (
-        <Card title="Verhuurd" sub="Spelen elders en tellen niet mee in de beste elf.">
-          <Table>
-            <thead>
-              <tr><th className={th}>Speler</th><th className={th}>Leeftijd</th><th className={th}>Bij</th><th className={th}>Beste positie</th><th className={th}>Score</th><th className={th}>Terug</th><th className={th}>Waarde</th></tr>
-            </thead>
-            <tbody>
-              {a.loanedOut.map((p) => {
-                const best = bestGroup(p);
-                return (
-                  <tr key={p.uid}>
-                    <td className={td}>{p.name}</td>
-                    <td className={`${td} tabular`}>{p.age ?? "–"}</td>
-                    <td className={`${td} text-[var(--text-secondary)]`}>{p.club_name}</td>
-                    <td className={`${td} text-xs`}>{best ? GROUP_LABEL[best.group] : "–"}</td>
-                    <td className={td}><Score value={best?.score} /></td>
-                    <td className={`${td} text-xs`}>{shortDate(p.loan_end)}</td>
-                    <td className={`${td} text-xs`}>{money(p.transfer_value)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        </Card>
-      )}
     </div>
   );
 }
 
-function PlayerName({ p }: { p: Player }) {
+function Legend() {
   return (
-    <span>
-      <Link href={`/speler/${p.uid}`} className="hover:text-[var(--accent)] hover:underline">{p.name}</Link>
-      {p.on_loan && <span className="ml-1 rounded bg-[var(--surface-2)] px-1 text-[10px] text-[var(--text-secondary)]">huur {p.loan_parent_club_name}</span>}
-      {p.personality && p.personality.pressure <= 5 && <span className="ml-1 text-[10px] text-[var(--critical)]" title="Lage Pressure kost ~0,15 xPts per wedstrijd">pressure {p.personality.pressure}</span>}
+    <span className="flex items-center gap-2 text-[10px] text-[var(--text-muted)]">
+      <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-[var(--good)]" />top 25%</span>
+      <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-[var(--text-secondary)]" />midden</span>
+      <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm bg-[var(--critical)]" />onderste 25%</span>
     </span>
   );
 }
 
-type SquadRow = { p: Player; best: ReturnType<typeof bestGroup>; pct: number | null };
-
-function SquadTable({ title, rows, xiUids, bare = false }: { title?: string; rows: SquadRow[]; xiUids: Set<number | undefined>; bare?: boolean }) {
-  const table = (
-    <Table>
-      <thead>
-        <tr>
-          <th className={th}>Speler</th><th className={th}>Leeftijd</th><th className={th}>Posities</th><th className={th}>Beste positie</th>
-          <th className={th}>Score</th><th className={th}>Perc.</th><th className={th}>Pac</th><th className={th}>Acc</th><th className={th}>Sta</th>
-          <th className={th}>Str</th><th className={th}>Ant</th><th className={th}>JR</th><th className={th}>CA</th><th className={th}>Sharp</th>
-          <th className={th}>Status</th><th className={th}>Contract</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(({ p, best, pct }) => (
-          <tr key={p.uid}>
-            <td className={td}><PlayerName p={p} />{xiUids.has(p.uid) && <span className="ml-1 text-xs text-[var(--accent)]">XI</span>}</td>
-            <td className={`${td} tabular`}>{p.age ?? "–"}</td>
-            <td className={`${td} text-xs text-[var(--text-secondary)]`}>{(p.natural_positions ?? []).join(", ")}</td>
-            <td className={`${td} text-xs`}>{best ? GROUP_LABEL[best.group] : "–"}</td>
-            <td className={td}><Score value={best?.score} /></td>
-            <td className={td}><Pct value={pct} /></td>
-            {(["pace", "acceleration", "stamina", "strength", "anticipation", "jumping_reach"] as const).map((k) => (
-              <td key={k} className={td}><Attr v={p.attributes?.[k]} /></td>
-            ))}
-            <td className={`${td} tabular text-[var(--text-muted)]`}>{p.ca ?? "–"}</td>
-            <td className={`${td} tabular`}>{pct10k(p.sharpness)}</td>
-            <td className={`${td} text-xs text-[var(--text-secondary)]`}>{squadStatus(p.squad_status)}</td>
-            <td className={`${td} text-xs text-[var(--text-secondary)]`}>{p.on_loan ? `huur t/m ${shortDate(p.loan_end)}` : shortDate(p.contract_end)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+function PlayerName({ p, xi }: { p: Player; xi: boolean }) {
+  return (
+    <span>
+      <Link href={`/speler/${p.uid}`} className="hover:text-[var(--accent)] hover:underline">{p.name}</Link>
+      {xi && <span className="ml-1 text-[10px] font-semibold text-[var(--accent)]">XI</span>}
+      {p.on_loan && <span className="ml-1 rounded bg-[var(--surface-2)] px-1 text-[10px] text-[var(--text-secondary)]">huur</span>}
+      {p.personality && p.personality.pressure <= 5 && <span className="ml-1 text-[10px] text-[var(--critical)]" title="Lage Pressure kost ~0,15 xPts per wedstrijd">pressure {p.personality.pressure}</span>}
+    </span>
   );
-  if (bare) return table;
-  return <Card title={title} sub="Gesorteerd op positiescore op de beste positie. CA staat er ter info bij maar telt niet mee.">{table}</Card>;
 }

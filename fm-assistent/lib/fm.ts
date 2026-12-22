@@ -78,6 +78,31 @@ export type Competition = { competition_id: number; standings: Standing[]; avgRe
 
 // ---------------------------------------------------------------- saves
 
+// ---------------------------------------------------------------- cache
+
+/**
+ * Geheugencache per sync. De data van een sync verandert nooit meer (een nieuwe sync krijgt een
+ * nieuwe sync_id en de site schakelt pas om als alles binnen is), dus een sleutel met sync_id raakt
+ * nooit verouderd. Zo wordt een save één keer uit Supabase gehaald in plaats van bij elk
+ * paginabezoek. Op globalThis, zodat hij ook een hot reload in dev-modus overleeft.
+ */
+const store = ((globalThis as { __fmCache?: Map<string, Promise<unknown>> }).__fmCache ??= new Map());
+const MAX_ENTRIES = 60;
+
+function bySync<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const hit = store.get(key) as Promise<T> | undefined;
+  if (hit) {
+    store.delete(key); // achteraan zetten: het minst recent gebruikte valt er het eerst uit
+    store.set(key, hit);
+    return hit;
+  }
+  const p = load();
+  store.set(key, p);
+  p.catch(() => store.delete(key)); // een mislukte lading niet onthouden
+  while (store.size > MAX_ENTRIES) store.delete(store.keys().next().value!);
+  return p;
+}
+
 export const listSaves = cache(async (): Promise<Save[]> => {
   const { data, error } = await supabaseAdmin()
     .from("fm_saves")
@@ -109,7 +134,10 @@ async function allPages<T>(build: (from: number, to: number) => PromiseLike<{ da
   }
 }
 
-export const loadSquad = cache(async (save: Save) => {
+export const loadSquad = cache((save: Save) =>
+  bySync(`squad:${save.current_sync_id}:${save.managed_club_uid}`, () => fetchSquad(save)));
+
+async function fetchSquad(save: Save) {
   const db = supabaseAdmin();
   const club = save.managed_club_uid;
   const rows = await allPages<Player>((a, b) =>
@@ -122,28 +150,29 @@ export const loadSquad = cache(async (save: Save) => {
     squad: rows.filter((p) => p.club_uid === club),
     loanedOut: rows.filter((p) => p.club_uid !== club),
   };
-});
+}
 
-async function loadClubPlayers(save: Save, clubUids: number[]): Promise<Player[]> {
+function loadClubPlayers(save: Save, clubUids: number[]): Promise<Player[]> {
   const db = supabaseAdmin();
-  return allPages<Player>((a, b) =>
+  const key = `clubplayers:${save.current_sync_id}:${[...clubUids].sort((a, b) => a - b).join(",")}`;
+  return bySync(key, () => allPages<Player>((a, b) =>
     db.from("fm_players").select(PLAYER_COLS)
       .eq("sync_id", save.current_sync_id!)
       .eq("detailed", true)
       .in("club_uid", clubUids)
       .order("uid").range(a, b),
-  );
+  ));
 }
 
-export const loadClubs = cache(async (save: Save) => {
+export const loadClubs = cache((save: Save) => bySync(`clubs:${save.current_sync_id}`, async () => {
   const db = supabaseAdmin();
   const rows = await allPages<{ uid: number; name: string; short_name: string; reputation: number | null }>((a, b) =>
     db.from("fm_clubs").select("uid,name,short_name,reputation").eq("sync_id", save.current_sync_id!).order("uid").range(a, b),
   );
   return new Map(rows.map((c) => [c.uid, c]));
-});
+}));
 
-export const loadCompetitions = cache(async (save: Save): Promise<Competition[]> => {
+export const loadCompetitions = cache((save: Save): Promise<Competition[]> => bySync(`comps:${save.current_sync_id}`, async () => {
   const [{ data, error }, clubs] = await Promise.all([
     supabaseAdmin().from("fm_competitions").select("competition_id,standings").eq("sync_id", save.current_sync_id!),
     loadClubs(save),
@@ -155,7 +184,7 @@ export const loadCompetitions = cache(async (save: Save): Promise<Competition[]>
       avgReputation: c.standings.reduce((s, r) => s + (clubs.get(r.club_uid)?.reputation ?? 0), 0) / c.standings.length,
     }))
     .sort((a, b) => b.avgReputation - a.avgReputation);
-});
+}));
 
 /**
  * De competitie om je selectie mee te vergelijken. Standaard: je eigen competitie, maar na een
@@ -228,8 +257,14 @@ function clubXi(uid: number, name: string, isOwn: boolean, players: Player[], sl
   };
 }
 
-export const analyze = cache(async (save: Save): Promise<Analysis | null> => {
+/** De hele analyse, per sync + formatie + gekozen competitie één keer uitgerekend. Niet muteren. */
+export const analyze = cache((save: Save): Promise<Analysis | null> => {
   const formation = save.settings.formation && FORMATIONS[save.settings.formation] ? save.settings.formation : DEFAULT_FORMATION;
+  const key = `analysis:${save.current_sync_id}:${save.managed_club_uid}:${formation}:${save.settings.competition_id ?? "auto"}`;
+  return bySync(key, () => runAnalysis(save, formation));
+});
+
+async function runAnalysis(save: Save, formation: string): Promise<Analysis | null> {
   const competitionParam = save.settings.competition_id;
   const slots = FORMATIONS[formation];
 
@@ -270,7 +305,7 @@ export const analyze = cache(async (save: Save): Promise<Analysis | null> => {
     save, formation, slots, competition, competitionReason: reason, competitions: comps,
     clubs: all, own, ownRank: all.indexOf(own) + 1, slotComparisons, groupScores, squad, loanedOut,
   };
-});
+}
 
 /** Beste positie van een speler: de groep (met 15+ positiekennis) waar zijn score het hoogst is. */
 export function bestGroup(p: Player): { group: Group; score: number } | null {

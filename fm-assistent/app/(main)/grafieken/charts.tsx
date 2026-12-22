@@ -108,10 +108,10 @@ export function StripChart({
           );
         })}
         <Tooltip cursor={false} content={(p) => <Tip {...p} groupLabel={groupLabel} unit={unit} />} />
-        <Scatter name="Gescout" data={plot(false)} fill={SCOUT} shape="diamond" stroke="var(--surface-1)" strokeWidth={2} onClick={onClick} cursor="pointer">
-          <ErrorBar dataKey="err" direction="x" stroke={SCOUT} strokeWidth={2} width={0} />
+        <Scatter isAnimationActive={false} name="Gescout" data={plot(false)} fill={SCOUT} shape="diamond" stroke="var(--surface-1)" strokeWidth={2} onClick={onClick} cursor="pointer">
+          <ErrorBar isAnimationActive={false} dataKey="err" direction="x" stroke={SCOUT} strokeWidth={2} width={0} />
         </Scatter>
-        <Scatter name="Eigen" data={plot(true)} fill={OWN} shape="circle" stroke="var(--surface-1)" strokeWidth={2} onClick={onClick} cursor="pointer" />
+        <Scatter isAnimationActive={false} name="Eigen" data={plot(true)} fill={OWN} shape="circle" stroke="var(--surface-1)" strokeWidth={2} onClick={onClick} cursor="pointer" />
       </ScatterChart>
     </ResponsiveContainer>
   );
@@ -155,10 +155,10 @@ export function WageChart({
           <ReferenceLine segment={[{ x: wMin, y: at(wMin) }, { x: wMax, y: at(wMax) }]} stroke="var(--text-muted)" strokeDasharray="4 4" strokeWidth={2} />
         )}
         <Tooltip cursor={false} content={(p) => <Tip {...p} groupLabel={groupLabel} unit="" />} />
-        <Scatter name="Gescout" data={plot(false)} fill={SCOUT} shape="diamond" stroke="var(--surface-1)" strokeWidth={2} onClick={onClick} cursor="pointer">
-          <ErrorBar dataKey="err" direction="y" stroke={SCOUT} strokeWidth={2} width={0} />
+        <Scatter isAnimationActive={false} name="Gescout" data={plot(false)} fill={SCOUT} shape="diamond" stroke="var(--surface-1)" strokeWidth={2} onClick={onClick} cursor="pointer">
+          <ErrorBar isAnimationActive={false} dataKey="err" direction="y" stroke={SCOUT} strokeWidth={2} width={0} />
         </Scatter>
-        <Scatter name="Eigen" data={plot(true)} fill={OWN} shape="circle" stroke="var(--surface-1)" strokeWidth={2} onClick={onClick} cursor="pointer" />
+        <Scatter isAnimationActive={false} name="Eigen" data={plot(true)} fill={OWN} shape="circle" stroke="var(--surface-1)" strokeWidth={2} onClick={onClick} cursor="pointer" />
       </ScatterChart>
     </ResponsiveContainer>
   );

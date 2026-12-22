@@ -1,7 +1,8 @@
 import { activeSave, analyze, competitionName } from "@/lib/fm";
 import { GROUP_LABEL, impactWeight, type Group } from "@/lib/scoring";
 import { nl, signed } from "@/lib/format";
-import { Card, Score, Stat, Table, td, th } from "../ui";
+import { Card, Score, Stats, Table } from "../ui";
+import { DataTable, type Column, type Row } from "../data-table";
 
 export default async function CompetitiePage() {
   const save = (await activeSave())!;
@@ -30,71 +31,90 @@ export default async function CompetitiePage() {
   const median = a.clubs[Math.floor(a.clubs.length / 2)];
   const seventh = a.clubs.filter((c) => !c.isOwn)[6];
 
+  // Per linie: beste club in de competitie, om je eigen waarde tegen af te zetten (kleur in de tabel).
+  const bestPerGroup = Object.fromEntries(groups.map((g) => [g, Math.max(...a.clubs.map((c) => groupAvg(c, g) ?? 0))]));
+  const groupCell = (v: number | null, g: Group) => {
+    if (v == null) return { v: null, n: null };
+    const ownV = groupAvg(own, g);
+    const color = ownV == null ? undefined : v > ownV + 0.25 ? "var(--critical)" : v < ownV - 0.25 ? "var(--good)" : undefined;
+    return { v, n: <span className="tabular" style={{ color, fontWeight: v === bestPerGroup[g] ? 600 : undefined }}>{nl(v, 1)}</span> };
+  };
+
+  const columns: Column[] = [
+    { key: "rank", label: "#", num: true, asc: true },
+    { key: "club", label: "Club" },
+    { key: "avg", label: "Gem. score", num: true },
+    { key: "diff", label: "Verschil met jou", num: true, title: "Verwacht doelsaldo per seizoen tegenover jouw elf" },
+    ...groups.map((g) => ({ key: g, label: g, title: GROUP_LABEL[g], num: true })),
+    { key: "stand", label: "Stand nu", num: true, asc: true },
+    { key: "pts", label: "Punten", num: true },
+  ];
+  const rows: Row[] = a.clubs.map((c, i) => ({
+    id: c.club_uid,
+    highlight: c.isOwn,
+    search: c.name,
+    cells: {
+      rank: i + 1,
+      club: c.name,
+      avg: { v: c.avgScore, n: <Score value={c.avgScore} /> },
+      diff: { v: c.isOwn ? 0 : c.strength - own.strength, n: c.isOwn ? "–" : signed(c.strength - own.strength) },
+      ...Object.fromEntries(groups.map((g) => [g, groupCell(groupAvg(c, g), g)])),
+      stand: { v: c.standing?.position ?? null, n: c.standing ? `${c.standing.position}e` : <span className="text-[var(--text-muted)]">nieuw</span> },
+      pts: c.standing?.points ?? null,
+    },
+  }));
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label={`Plek op selectiesterkte`} value={`${a.ownRank}e`} note={`van ${a.clubs.length} in de ${compName} (${a.competitionReason})`} />
-        <Stat label="Verschil met de middenmoot" value={signed(own.strength - median.strength)} note={`doelsaldo/seizoen t.o.v. ${median.name}`} />
-        <Stat label="Verschil met nummer 7" value={seventh ? signed(own.strength - seventh.strength) : "–"} note={seventh ? `doelsaldo/seizoen t.o.v. ${seventh.name}` : ""} />
-        <Stat label="Gemiddelde positiescore" value={nl(own.avgScore, 1)} note={`beste club: ${nl(a.clubs[0].avgScore, 1)}`} />
+    <div className="flex flex-col gap-3">
+      <Stats
+        items={[
+          { label: "Plek op selectiesterkte", value: `${a.ownRank}e`, note: `van ${a.clubs.length} in de ${compName} (${a.competitionReason})` },
+          { label: "Verschil met de middenmoot", value: signed(own.strength - median.strength), note: `doelsaldo/seizoen t.o.v. ${median.name}` },
+          { label: "Verschil met nummer 7", value: seventh ? signed(own.strength - seventh.strength) : "–", note: seventh ? `doelsaldo/seizoen t.o.v. ${seventh.name}` : "" },
+          { label: "Gemiddelde positiescore", value: nl(own.avgScore, 1), note: `beste club: ${nl(a.clubs[0].avgScore, 1)}` },
+        ]}
+      />
+
+      <div className="grid gap-3 xl:grid-cols-3">
+        <Card
+          className="xl:col-span-2"
+          title={`Ranglijst op beste elf (${a.formation}) · ${compName}`}
+          sub="Per club de beste elf op testattributen (positiekennis 15+). Verschil = verwacht doelsaldo per seizoen tegenover jouw elf; verschillen onder ~4 zijn ruis. Per linie: rood = beter dan jij, groen = slechter, vet = de beste."
+        >
+          <DataTable columns={columns} rows={rows} initialSort={{ key: "rank", dir: 1 }} />
+        </Card>
+
+        <div className="flex flex-col gap-3">
+          <Card title="Per linie" sub="Je starters tegenover de competitie en de top 7. Doelsaldo = hoeveel je per seizoen achterloopt (−) of voorloopt (+) op de top 7.">
+            <Table>
+              <thead>
+                <tr><th>Linie</th><th className="num">Jij</th><th className="num">Comp.</th><th className="num">Top 7</th><th className="num">Doelsaldo</th></tr>
+              </thead>
+              <tbody>
+                {groupRows.map((r) => (
+                  <tr key={r.g}>
+                    <td title={GROUP_LABEL[r.g]}><span className="font-medium">{r.g}</span> <span className="text-xs text-[var(--text-muted)]">×{r.count}</span></td>
+                    <td className="num"><Score value={r.mine} /></td>
+                    <td className="num text-[var(--text-secondary)]"><Score value={r.league} /></td>
+                    <td className="num text-[var(--text-secondary)]"><Score value={r.topAvg} /></td>
+                    <td className="num font-medium" style={{ color: r.gdVsTop == null ? undefined : r.gdVsTop >= 0 ? "var(--good)" : "var(--critical)" }}>
+                      {r.gdVsTop == null ? "–" : signed(r.gdVsTop)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Card>
+
+          <Card title="Hoe dit werkt">
+            <ul className="list-disc space-y-1 pl-5 text-xs text-[var(--text-secondary)]">
+              <li>Positiescore = gewogen gemiddelde van de attributen die in community-tests wedstrijden winnen (FM-Arena, patch 27.1.0). Vooral Pace, Acceleration, Stamina, en voor spitsen en centrale verdedigers Jumping Reach. CA telt niet mee.</li>
+              <li>De vergelijking gebruikt de echte attributen uit de save, maar alleen als clubtotaal. Losse spelers van andere clubs zie je alleen via Scouting.</li>
+              <li>Na een afgerond seizoen vergelijkt de site automatisch met de competitie waar je naartoe gaat. Je kunt dat in de bovenbalk aanpassen.</li>
+            </ul>
+          </Card>
+        </div>
       </div>
-
-      <Card
-        title={`Ranglijst op beste elf (${a.formation})`}
-        sub={`Per club de beste elf op testattributen (positiekennis 15+). Verschil = verwacht doelsaldo per seizoen tegenover jouw elf: een grove schatting, alleen bruikbaar voor de rangorde. Verschillen onder ~4 zijn ruis.`}
-      >
-        <Table>
-          <thead>
-            <tr>
-              <th className={th}>#</th><th className={th}>Club</th><th className={th}>Gem. score</th><th className={th}>Verschil met jou</th>
-              {groups.map((g) => <th key={g} className={th}>{g}</th>)}
-              <th className={th}>Stand nu</th>
-            </tr>
-          </thead>
-          <tbody>
-            {a.clubs.map((c, i) => (
-              <tr key={c.club_uid} className={c.isOwn ? "bg-[var(--surface-2)] font-medium" : ""}>
-                <td className={`${td} tabular text-[var(--text-muted)]`}>{i + 1}</td>
-                <td className={td}>{c.name}</td>
-                <td className={td}><Score value={c.avgScore} /></td>
-                <td className={`${td} tabular`}>{c.isOwn ? "–" : signed(c.strength - own.strength)}</td>
-                {groups.map((g) => <td key={g} className={`${td} text-[var(--text-secondary)]`}><Score value={groupAvg(c, g)} /></td>)}
-                <td className={`${td} tabular text-[var(--text-muted)]`}>{c.standing ? `${c.standing.position}e · ${c.standing.points} pt` : "nieuw"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      </Card>
-
-      <Card title="Per linie" sub="Gemiddelde positiescore van je starters tegenover de competitie en de top 7. Doelsaldo = hoeveel je per seizoen achterloopt (−) of voorloopt (+) op de top 7 in die linie.">
-        <Table>
-          <thead>
-            <tr><th className={th}>Linie</th><th className={th}>Plekken</th><th className={th}>Jij</th><th className={th}>Competitie</th><th className={th}>Top 7</th><th className={th}>Doelsaldo t.o.v. top 7</th></tr>
-          </thead>
-          <tbody>
-            {groupRows.map((r) => (
-              <tr key={r.g}>
-                <td className={td}>{GROUP_LABEL[r.g]}</td>
-                <td className={`${td} tabular`}>{r.count}</td>
-                <td className={td}><Score value={r.mine} /></td>
-                <td className={`${td} text-[var(--text-secondary)]`}><Score value={r.league} /></td>
-                <td className={`${td} text-[var(--text-secondary)]`}><Score value={r.topAvg} /></td>
-                <td className={`${td} tabular`} style={{ color: r.gdVsTop == null ? undefined : r.gdVsTop >= 0 ? "var(--good)" : "var(--critical)" }}>
-                  {r.gdVsTop == null ? "–" : signed(r.gdVsTop)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      </Card>
-
-      <Card title="Hoe dit werkt">
-        <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--text-secondary)]">
-          <li>Positiescore = gewogen gemiddelde van de attributen die in community-tests wedstrijden winnen (FM-Arena, patch 27.1.0). Vooral Pace, Acceleration, Stamina, en voor spitsen en centrale verdedigers Jumping Reach. CA telt niet mee.</li>
-          <li>De vergelijking gebruikt de echte attributen uit de save, maar alleen als clubtotaal. Losse spelers van andere clubs zie je alleen via Scouting.</li>
-          <li>Na een afgerond seizoen vergelijkt de site automatisch met de competitie waar je naartoe gaat. Je kunt dat op de Selectie-pagina aanpassen.</li>
-        </ul>
-      </Card>
     </div>
   );
 }

@@ -60,10 +60,10 @@ export function Upload() {
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); add([...e.dataTransfer.files]); }}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm ${drag ? "border-[var(--accent)] bg-[var(--surface-2)]" : "border-[var(--border)]"}`}
+        className={`flex cursor-pointer flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-lg border-2 border-dashed px-3 py-2 text-center text-sm ${drag ? "border-[var(--accent)] bg-[var(--surface-2)]" : "border-[var(--border)]"}`}
       >
-        <span className="font-medium">Plak een screenshot (Ctrl+V), sleep hem hierheen of kies een bestand</span>
-        <span className="text-xs text-[var(--text-muted)]">Scoutingrapport, spelersprofiel of shortlist uit FM. Meerdere tegelijk mag.</span>
+        <span className="font-medium">Scoutingrapport toevoegen: plak een screenshot (Ctrl+V, werkt overal op deze pagina), sleep of kies een bestand</span>
+        <span className="text-xs text-[var(--text-muted)]">Rapport, profiel of shortlist uit FM, meerdere tegelijk mag. Alleen wat je scouts zien telt.</span>
         <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only" onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
       </label>
       {items.length > 0 && (
