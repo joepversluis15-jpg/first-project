@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { SAVE_COOKIE, activeSave, listSaves, loadClubState, type Settings } from "@/lib/fm";
 import { isFocus } from "@/lib/potential";
 import { roleOptions } from "@/lib/tactic";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import path from "node:path";
 import { localMode } from "@/lib/local";
 import { GAMES_DIR } from "@/lib/sync-status";
@@ -39,6 +39,27 @@ export async function syncNow(): Promise<{ ok: boolean; message: string }> {
   }
   revalidatePath("/", "layout");
   return { ok: true, message: "Bijgewerkt" };
+}
+
+/** Zet de site en de sync uit via stop-fm.ps1. Alleen lokaal. */
+export async function stopApp(): Promise<{ ok: boolean; message: string }> {
+  await requireOwner();
+  if (!localMode()) return { ok: false, message: "kan alleen op je eigen pc" };
+  if (syncing) return { ok: false, message: "er loopt nog een sync, wacht tot die klaar is" };
+  // Via "start" staat het script los van deze server; anders zou het zichzelf mee afsluiten.
+  // De seconde wachttijd geeft de browser tijd om dit antwoord te ontvangen.
+  const args = ["/c", "start", "", "conhost.exe", "--headless", "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "Start-Sleep 1; ./stop-fm.ps1 -Quiet"];
+  try {
+    // Zonder stdio "ignore" houdt het script de uitvoer open en komt er nooit een antwoord.
+    await new Promise<void>((resolve, reject) => {
+      const p = spawn("cmd.exe", args, { cwd: process.cwd(), stdio: "ignore", windowsHide: true });
+      p.on("error", reject);
+      p.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`stopscript gaf code ${code}`))));
+    });
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+  return { ok: true, message: "Gestopt" };
 }
 
 export async function chooseSave(id: string) {

@@ -6,7 +6,7 @@ import { logout } from "../actions";
 import { localMode } from "@/lib/local";
 import { unsyncedSaveTime } from "@/lib/sync-status";
 import { Nav } from "./nav";
-import { SaveSelect, SettingSelect, SyncButton } from "./controls";
+import { SaveSelect, SettingSelect, StopButton, SyncButton } from "./controls";
 
 export default async function MainLayout({ children }: LayoutProps<"/">) {
   await requireOwner();
@@ -44,7 +44,7 @@ export default async function MainLayout({ children }: LayoutProps<"/">) {
               </>
             )}
             {save && <SaveSelect saves={saves.map((s) => ({ id: s.id, name: s.name }))} current={save.id} />}
-            {localMode() && <SyncButton />}
+            {localMode() && <><SyncButton /><StopButton /></>}
             {!localMode() && (
               <form action={logout}>
                 <button className="px-1 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Uitloggen</button>

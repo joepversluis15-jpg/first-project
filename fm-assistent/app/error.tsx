@@ -25,7 +25,7 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
         <p className="mt-2 text-sm text-[var(--text-secondary)]">
           {offline
             ? "Supabase is even niet bereikbaar. Dat gebeurt soms vlak na het opstarten van je pc, als de internetverbinding nog niet klaar is. Ik probeer het zo vanzelf opnieuw."
-            : "De pagina kon niet geladen worden. Probeer het opnieuw; helpt dat niet, kijk dan in het venster 'FM Assistent website' op de taakbalk."}
+            : "De pagina kon niet geladen worden. Probeer het opnieuw; helpt dat niet, start de app dan opnieuw met de snelkoppeling op je bureaublad."}
         </p>
         <p className="mt-2 text-xs text-[var(--text-muted)]">{error.message}</p>
         <button

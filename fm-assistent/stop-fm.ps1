@@ -1,5 +1,5 @@
 # Stopt de FM Assistent: de sync en de website die start-fm.ps1 op de achtergrond startte.
-# Wordt aangeroepen door de snelkoppeling "FM Assistent stoppen" (of stop-fm.cmd).
+# Wordt aangeroepen door de knop Stop in de site (of stop-fm.cmd).
 
 param([switch]$Quiet)
 

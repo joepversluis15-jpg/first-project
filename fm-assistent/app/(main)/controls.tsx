@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { chooseSave, setRole, setSetting, syncNow } from "./actions";
+import { createPortal } from "react-dom";
+import { chooseSave, setRole, setSetting, stopApp, syncNow } from "./actions";
 
 export function SyncButton() {
   const [pending, start] = useTransition();
@@ -22,6 +23,31 @@ export function SyncButton() {
         {pending ? "Bezig… (± 1,5 min)" : "↻ Sync"}
       </button>
     </div>
+  );
+}
+
+export function StopButton() {
+  const [pending, start] = useTransition();
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  return (
+    <>
+      {result && !result.ok && !pending && <span className="text-xs text-[var(--critical)]">Stoppen mislukt: {result.message}</span>}
+      <button
+        onClick={() => start(async () => setResult(await stopApp()))}
+        disabled={pending}
+        title="Zet de site en de sync uit"
+        className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-2.5 py-1 text-xs hover:bg-[var(--surface-2)] disabled:opacity-60"
+      >
+        {pending ? "Stopt…" : "■ Stop"}
+      </button>
+      {result?.ok && createPortal(
+        <div role="alertdialog" aria-labelledby="gestopt" className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-[var(--page)] px-4 text-center">
+          <h1 id="gestopt" className="text-lg font-semibold">FM Assistent is gestopt</h1>
+          <p className="text-sm text-[var(--text-secondary)]">Je kunt dit tabblad sluiten. Weer starten doe je met de snelkoppeling op je bureaublad.</p>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 

@@ -2,7 +2,7 @@
 # - Sync en website draaien onzichtbaar op de achtergrond; hun uitvoer staat in logs\sync.log en logs\website.log.
 # - Draait alles al? Dan gaat alleen de browser open. Nog een keer klikken is dus veilig.
 # - De browser gaat pas open als de site klaar is. Gaat er iets mis, dan verschijnt een melding.
-# - Stoppen: snelkoppeling "FM Assistent stoppen" (stop-fm.ps1).
+# - Stoppen: de knop Stop in de site, of stop-fm.cmd.
 # Parameter -Dev (via "start-fm.cmd dev"): ontwikkelmodus met hot reload in plaats van de snelle productiemodus.
 
 param([switch]$Dev)
