@@ -18,7 +18,7 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-16">
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] p-6">
+      <div className="card p-6">
         <h1 className="text-lg font-semibold">
           {offline ? "Geen verbinding met de database" : "Er ging iets mis"}
         </h1>
@@ -30,7 +30,7 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
         <p className="mt-2 text-xs text-[var(--text-muted)]">{error.message}</p>
         <button
           onClick={() => retry()}
-          className="mt-4 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm text-white"
+          className="mt-4 rounded-lg bg-[var(--accent-fill)] px-3 py-1.5 text-sm text-white"
         >
           Opnieuw proberen
         </button>

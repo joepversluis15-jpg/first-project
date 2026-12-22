@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { activeSave, analyze, focusOf } from "@/lib/fm";
+import { activeSave, analyze, focusOf, pctOn } from "@/lib/fm";
 import { loadScouted, priceOf, rateScout } from "@/lib/scouted";
 import { GROUP_LABEL, WEIGHTS } from "@/lib/scoring";
 import { FOCUS } from "@/lib/potential";
@@ -25,6 +25,7 @@ export default async function ScoutingPage({ searchParams }: PageProps<"/scoutin
       price: price.text, amount: price.amount, seen: s.updated_at,
       ratings: rateScout(s, a).map((r) => ({
         key: r.role.key, label: r.role.label, now: r.now, low: r.low, high: r.high, future: r.future, total: r.total, pct: r.pct,
+        futurePct: r.future == null ? null : pctOn(a.comparisons.find((c) => c.plek === r.role.plekken[0])!, r.future),
         coverage: r.coverage, verdict: r.verdict, starter: r.starter?.name ?? null, starterUid: r.starter?.uid ?? null, goals: r.goals, missing: r.missing, reasons: r.reasons.slice(0, 5),
       })),
       facts: [
@@ -40,7 +41,7 @@ export default async function ScoutingPage({ searchParams }: PageProps<"/scoutin
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex gap-1">
+      <div className="seg self-start">
         <Link href="/scouting" className={chip(true)}>Gescoute spelers</Link>
         <Link href="/plan" className={chip(false)}>Transferplan</Link>
       </div>

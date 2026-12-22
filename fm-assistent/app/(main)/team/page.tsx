@@ -7,7 +7,9 @@ import { signals, type Signal } from "@/lib/signals";
 import { attrLabel } from "@/lib/attributes";
 import { nl, signed } from "@/lib/format";
 import { RoleSelect } from "../controls";
-import { Card, Reasons, Score, chip } from "../ui";
+import { Card, Reasons, Score, Stats, chip } from "../ui";
+import { SquadMap } from "../graphics";
+import { TeamTabs } from "./tabs";
 import { Pitch, type Phase } from "./pitch";
 
 type View = "jouw" | "beste" | "later";
@@ -50,20 +52,28 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-[var(--text-secondary)]">
-        Je beste elf is de <strong className="text-[var(--text-primary)]">{a.ownRank}e van {a.clubs.length}</strong> in de {compName}.
-        {a.lineup && (left > 1
-          ? <> Met je huidige opstelling laat je ongeveer <strong className="text-[var(--text-primary)]">{nl(left, 0)} doelpunten per seizoen</strong> liggen.</>
-          : <> Je huidige opstelling is vrijwel gelijk aan je beste elf.</>)}
-      </p>
+      <TeamTabs on="elf" />
+      <Stats
+        items={[
+          { label: "Jouw beste elf", value: <>{a.ownRank}e <span className="text-base font-normal text-[var(--text-secondary)]">van {a.clubs.length}</span></>, note: `in de ${compName}` },
+          ...(a.lineup ? [{
+            label: "Nog te winnen",
+            value: left > 1 ? <>{nl(left, 0)} <span className="text-base font-normal text-[var(--text-secondary)]">goals per seizoen</span></> : "Niets",
+            note: left > 1 ? "als je je beste elf opstelt" : "je opstelling is vrijwel je beste elf",
+          }] : []),
+          { label: "Gemiddelde score", value: nl(avg(a.own.xi), 1), note: `beste elf, over ${HORIZON} jaar ${nl(avg(a.futureXi), 1)}` },
+        ]}
+      />
 
       <div className="grid items-start gap-3 lg:grid-cols-5">
         <section className="flex flex-col gap-2 lg:col-span-3">
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="seg">
             {a.lineup && <Link scroll={false} href={href({ elf: "jouw" })} className={chip(view === "jouw")}>Jouw opstelling</Link>}
             <Link scroll={false} href={href({ elf: "beste" })} className={chip(view === "beste")}>Beste elf</Link>
             <Link scroll={false} href={href({ elf: "later" })} className={chip(view === "later")}>Over {HORIZON} jaar</Link>
-            <span className="ml-auto flex gap-1">
+            </span>
+            <span className="seg">
               <Link scroll={false} href={href({ fase: "met" })} className={chip(phase === "met")}>Met bal</Link>
               <Link scroll={false} href={href({ fase: "zonder" })} className={chip(phase === "zonder")}>Zonder bal</Link>
             </span>
@@ -91,10 +101,21 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
         </div>
       </div>
 
-      <Signals items={makeSignals(a)} href={(n) => href({ plek: n })} />
+      <div className="grid items-start gap-3 lg:grid-cols-5">
+        <div className="lg:col-span-3"><Signals items={makeSignals(a)} href={(n) => href({ plek: n })} /></div>
+        <Card className="lg:col-span-2" title="Leeftijd en niveau" sub="Score op zijn beste rol. Vanaf 31 rekent de app met achteruitgang.">
+          <SquadMap points={a.rated.flatMap((x) => (x.kind !== "verhuurd" && x.best?.plek && x.p.age != null
+            ? [{ uid: x.p.uid, name: x.p.name, age: x.p.age, score: x.best.now, role: x.best.plek.label, starter: a.own.xi.some((s) => s.player?.uid === x.p.uid) }] : []))} />
+        </Card>
+      </div>
     </div>
   );
 }
+
+const avg = (xi: Analysis["own"]["xi"]) => {
+  const s = xi.flatMap((x) => (x.score != null ? [x.score] : []));
+  return s.reduce((t, v) => t + v, 0) / (s.length || 1);
+};
 
 type Item = { c: SlotComparison; x: Analysis["own"]["xi"][number]; goals: number };
 
@@ -106,13 +127,13 @@ function SpotList({ title, items, a, href, good }: { title: string; items: Item[
   return (
     <Card title={title}>
       {items.length === 0 && <p className="text-sm text-[var(--text-secondary)]">Geen plek boven het gemiddelde van de competitie.</p>}
-      <ul className="flex flex-col divide-y divide-[var(--border)]">
+      <ul className="flex flex-col gap-2">
         {items.map((it) => {
           const why = reasonsFor(a, it).filter((r) => (good ? r.goals > 0.15 : r.goals < -0.15)).slice(0, 2);
           return (
             <li key={it.c.plek.n}>
-              <Link href={href(it.c.plek.n)} scroll={false} className="flex items-baseline gap-3 py-2 hover:bg-[var(--surface-2)]">
-                <span className="w-20 shrink-0 text-sm font-semibold">{it.c.plek.label}</span>
+              <Link href={href(it.c.plek.n)} scroll={false} className="tile flex items-center gap-3 px-3 py-2">
+                <span className="display w-[4.5rem] shrink-0 text-[17px] font-semibold leading-tight">{it.c.plek.label}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{it.x.player?.name ?? "Niemand met genoeg positiekennis"}</span>
                   {why.length > 0 && (
@@ -184,7 +205,7 @@ function SpotPanel({ a, c, current, close }: { a: Analysis; c: SlotComparison; c
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
-        <Link href={`/scouting?rol=${encodeURIComponent(a.roles.find((r) => r.plekken.includes(plek))!.key)}`} className="rounded-md bg-[var(--accent)] px-2.5 py-1 text-xs text-white">Gescoute spelers voor deze plek</Link>
+        <Link href={`/scouting?rol=${encodeURIComponent(a.roles.find((r) => r.plekken.includes(plek))!.key)}`} className="btn-primary">Gescoute spelers voor deze plek</Link>
         {a.tactic && plek.roleSource !== "save" && (
           <RoleSelect tactic={a.tactic.name} n={plek.n} value={plek.roleSource === "zelf" ? plek.role! : ""} options={roleOptions(plek.ip)} />
         )}
@@ -213,21 +234,21 @@ const LEVEL = { nu: "var(--critical)", "let op": "var(--series-4)", kans: "var(-
 function Signals({ items, href }: { items: Signal[]; href: (n: number) => string }) {
   if (!items.length) return null;
   const row = (s: Signal, i: number) => (
-    <li key={i} className="flex items-baseline gap-3 py-1.5 text-sm">
-      <span className="w-12 shrink-0 text-xs font-semibold" style={{ color: LEVEL[s.level] }}>{s.level}</span>
+    <li key={i} className="tile flex items-center gap-3 px-3 py-2 text-sm" style={{ boxShadow: `inset 3px 0 0 ${LEVEL[s.level]}` }}>
+      <span className="w-14 shrink-0 rounded-full py-0.5 text-center text-[11px] font-semibold" style={{ color: LEVEL[s.level], background: `color-mix(in srgb, ${LEVEL[s.level]} 15%, transparent)` }}>{s.level}</span>
       <span className="min-w-0">
         <Link scroll={s.uid != null} href={s.uid != null ? `/speler/${s.uid}` : s.spot != null ? href(s.spot) : "/plan"} className="font-medium hover:text-[var(--accent)] hover:underline">{s.title}</Link>
-        <span className="ml-2 text-xs text-[var(--text-secondary)]">{s.text}</span>
+        <span className="block text-xs text-[var(--text-secondary)]">{s.text}</span>
       </span>
     </li>
   );
   return (
     <Card title="Aandachtspunten">
-      <ul className="divide-y divide-[var(--border)]">{items.slice(0, 5).map(row)}</ul>
+      <ul className="flex flex-col gap-2">{items.slice(0, 5).map(row)}</ul>
       {items.length > 5 && (
         <details>
           <summary className="cursor-pointer pt-2 text-xs text-[var(--accent)]">Nog {items.length - 5} tonen</summary>
-          <ul className="divide-y divide-[var(--border)]">{items.slice(5).map((s, i) => row(s, i + 5))}</ul>
+          <ul className="mt-2 flex flex-col gap-2">{items.slice(5).map((s, i) => row(s, i + 5))}</ul>
         </details>
       )}
     </Card>

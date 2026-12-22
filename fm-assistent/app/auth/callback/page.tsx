@@ -35,7 +35,7 @@ export default function AuthCallback() {
 
   return (
     <main className="flex flex-1 items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] p-6 text-sm">
+      <div className="w-full max-w-sm card p-6 text-sm">
         {error ? (
           <>
             <p className="mb-3 text-[var(--critical)]">Inloggen mislukt: {error}</p>

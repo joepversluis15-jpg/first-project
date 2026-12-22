@@ -22,6 +22,7 @@ import {
 } from "./scoring";
 import { activeTactic, distinctRoles, fallbackPlekken, plekken, type Plek, type RawTactic, type RoleKey, type Selected } from "./tactic";
 import { blend, futureScore, isFocus, projectCa, type Focus } from "./potential";
+import { leagueProfile, type LeagueProfile } from "./profile";
 import { lastPlayed } from "./sync-status";
 
 export type Settings = {
@@ -301,6 +302,8 @@ export type Analysis = {
   groupScores: Record<Group, number[]>;
   /** gemiddelde attributen van de basisspelers per positie in de competitie, voor de uitleg */
   norms: Record<Group, Record<string, number>>;
+  /** alle attributen van die basisspelers als losse getallenreeksen, voor percentielen. Nooit per speler tonen. */
+  league: Partial<Record<Group, LeagueProfile>>;
   squad: Player[];
   loanedOut: Player[];
   rated: Rated[];
@@ -384,8 +387,10 @@ async function runAnalysis(save: Save): Promise<Analysis | null> {
   for (const c of rivals) for (const x of c.xi) if (x.player) (starters[x.group] ??= []).push(x.player);
   const groupScores = {} as Record<Group, number[]>;
   const norms = {} as Record<Group, Record<string, number>>;
+  const league: Analysis["league"] = {};
   for (const [g, ps] of Object.entries(starters) as [Group, Player[]][]) {
     groupScores[g] = ps.map((p) => groupScore(p.attributes, g)).filter((x): x is number => x != null);
+    league[g] = leagueProfile(ps.map((p) => p.attributes), g);
     norms[g] = Object.fromEntries(Object.keys(WEIGHTS[g]).map((k) => [k, avg(ps.map((p) => p.attributes?.[k] ?? 0))]));
   }
 
@@ -422,7 +427,7 @@ async function runAnalysis(save: Save): Promise<Analysis | null> {
   return {
     save, tactic, tactics: state.tactics.map((t) => t.name), isActiveTactic, plekken: list, roles: distinctRoles(list),
     competition, competitionReason: reason, competitions: comps,
-    clubs: all, own, ownRank: all.indexOf(own) + 1, lineup, futureXi: later, comparisons, groupScores, norms,
+    clubs: all, own, ownRank: all.indexOf(own) + 1, lineup, futureXi: later, comparisons, groupScores, norms, league,
     squad, loanedOut, rated, finances: state.finances,
   };
 }

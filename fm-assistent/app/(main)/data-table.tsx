@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { chip } from "./ui";
 
 /**
  * Sorteerbare tabel met zoekveld en filterknoppen. De server rendert de inhoud van elke cel; deze
@@ -45,9 +46,6 @@ const isObj = (c: Cell): c is { v: string | number | null | undefined; n: React.
   typeof c === "object" && c !== null;
 const valueOf = (c: Cell) => (isObj(c) ? c.v : c);
 const nodeOf = (c: Cell) => (isObj(c) ? c.n : c ?? <span className="text-[var(--text-muted)]">–</span>);
-
-const chip = (on: boolean) =>
-  `rounded-md px-2 py-0.5 text-xs ${on ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`;
 
 export function DataTable({
   columns, rows, initialSort = null, filters = [], searchable = false, empty = "Niets gevonden.",
@@ -107,7 +105,7 @@ export function DataTable({
               onChange={(e) => setQ(e.target.value)}
               placeholder="Zoek…"
               aria-label="Zoeken in de tabel"
-              className="w-40 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-xs"
+              className="w-40 field px-2 py-1 text-xs"
             />
           )}
           {filters.map((f, i) => (
@@ -148,7 +146,7 @@ export function DataTable({
                     aria-sort={on ? (sort!.dir === 1 ? "ascending" : "descending") : undefined}
                   >
                     {c.label}
-                    {on && <span className="ml-0.5">{sort!.dir === 1 ? "▲" : "▼"}</span>}
+                    {c.sortable !== false && <span aria-hidden="true" className={`ml-0.5 ${on ? "" : "invisible"}`}>{on && sort!.dir === 1 ? "▲" : "▼"}</span>}
                   </th>
                 );
               })}
@@ -156,7 +154,7 @@ export function DataTable({
           </thead>
           <tbody>
             {shown.map((r) => (
-              <tr key={r.id} className={r.highlight ? "font-medium [&>td]:bg-[var(--surface-2)]" : undefined}>
+              <tr key={r.id} className={r.highlight ? "font-medium [&>td]:bg-[#6b57e6]/25" : undefined}>
                 {columns.map((c) => (
                   <td key={c.key} className={c.num ? "num" : undefined}>{nodeOf(r.cells[c.key])}</td>
                 ))}

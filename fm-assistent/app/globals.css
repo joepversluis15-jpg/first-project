@@ -1,85 +1,284 @@
 @import "tailwindcss";
 
+/* Eén donker thema: diepe achtergrond, kaarten met een zachte gloed, violet als accent.
+   Groen en rood zijn gereserveerd voor "top 25%" en "onderste 25%". */
 :root {
-  color-scheme: light;
-  --page: #f4f4f2;
-  --surface-1: #fcfcfb;
-  --surface-2: #f0efec;
-  --border: #e2e1dc;
-  --grid: #e9e8e4;
-  --text-primary: #0b0b0b;
-  --text-secondary: #52514e;
-  --text-muted: #7a7974;
-  --accent: #2a78d6;
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
-  --series-3: #1baf7a;
-  --series-4: #eda100;
-  --band: #dcdad4;
-  --good: #0ca30c;
-  --critical: #d03b3b;
-  --warn-bg: #fdf0cf;
-  --pitch: #e7efe4;
-  --pitch-line: #cfdcca;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --page: #121211;
-    --surface-1: #1a1a19;
-    --surface-2: #232321;
-    --border: #2e2e2b;
-    --grid: #2a2a28;
-    --text-primary: #f0efec;
-    --text-secondary: #c3c2b7;
-    --text-muted: #8f8e86;
-    --accent: #3987e5;
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --series-3: #199e70;
-    --series-4: #c98500;
-    --band: #383835;
-    --warn-bg: #46380f;
-    --pitch: #172219;
-    --pitch-line: #24332a;
-  }
-}
-
-:root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #121211;
-  --surface-1: #1a1a19;
-  --surface-2: #232321;
-  --border: #2e2e2b;
-  --grid: #2a2a28;
-  --text-primary: #f0efec;
-  --text-secondary: #c3c2b7;
-  --text-muted: #8f8e86;
-  --accent: #3987e5;
-  --series-1: #3987e5;
-  --series-2: #d95926;
-  --series-3: #199e70;
-  --series-4: #c98500;
-  --band: #383835;
-  --warn-bg: #46380f;
-  --pitch: #172219;
-  --pitch-line: #24332a;
+  --page: #090a13;
+  --surface-1: #141626;
+  --surface-2: #1d2036;
+  --border: rgb(255 255 255 / 0.1);
+  --grid: rgb(255 255 255 / 0.09);
+  --text-primary: #f4f4fb;
+  --text-secondary: #bcbfd4;
+  --text-muted: #9195b0;
+  --accent: #a597ff;
+  --accent-fill: #6b57e6;
+  --series-1: #a597ff;
+  --series-2: #d9822b;
+  --series-4: #ffc05c;
+  --good: #46dfa0;
+  --critical: #ff7485;
+  --warn-bg: rgb(255 192 92 / 0.18);
 }
 
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-barlow);
+}
+
+html {
+  background: var(--page);
+  scrollbar-gutter: stable; /* geen sprong als de schuifbalk verschijnt */
 }
 
 body {
-  background: var(--page);
   color: var(--text-primary);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
+/* Vaste gloed achter de pagina. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(900px 600px at 8% -10%, rgb(107 87 230 / 0.34), transparent 70%),
+    radial-gradient(800px 600px at 100% 100%, rgb(190 60 130 / 0.17), transparent 70%),
+    radial-gradient(700px 500px at 85% 0%, rgb(40 110 220 / 0.18), transparent 70%);
+}
+
+/* Op een breed scherm alles iets groter, anders wordt de tekst klein ten opzichte van de ruimte. */
+@media (min-width: 1600px) {
+  html {
+    font-size: 112.5%;
+  }
+}
+
+/* Vage veldlijnen over de hele achtergrond. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.045;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'1400'%20height%3D'900'%20fill%3D'none'%20stroke%3D'white'%20stroke-width%3D'1.5'%3E%3Cg%20transform%3D'rotate(-14%20700%20450)'%3E%3Cpath%20d%3D'M-200%2060H1700M-200%20840H1700M760%2060V840'%2F%3E%3Ccircle%20cx%3D'760'%20cy%3D'450'%20r%3D'150'%2F%3E%3Cpath%20d%3D'M1700%20220H1420V680H1700M-200%20220H100V680H-200'%2F%3E%3Cpath%20d%3D'M100%20350a120%20120%200%200%201%200%20200M1420%20350a120%20120%200%200%200%200%20200'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center / cover no-repeat;
+}
+
+.display {
+  font-family: var(--font-barlow), var(--font-geist-sans), sans-serif;
+  letter-spacing: 0.005em;
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: linear-gradient(155deg, #1d2036 0%, #131525 55%, #10121f 100%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 10px 30px rgb(0 0 0 / 0.28);
+  }
+  /* Kop van een kaart: eigen balk met een accentstreep, zodat duidelijk is wat bij elkaar hoort. */
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    border-bottom: 1px solid var(--border);
+    border-radius: 17px 17px 0 0;
+    background: rgb(255 255 255 / 0.035);
+    padding: 9px 16px;
+  }
+  .card-head h2,
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-family: var(--font-barlow), sans-serif;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 22px;
+    letter-spacing: 0.02em;
+  }
+  .card-head h2::before {
+    content: "";
+    width: 4px;
+    height: 16px;
+    border-radius: 2px;
+    background: linear-gradient(var(--accent), var(--accent-fill));
+  }
+  /* Vakje binnen een kaart. */
+  .tile {
+    border: 1px solid rgb(255 255 255 / 0.08);
+    border-radius: 12px;
+    background: rgb(255 255 255 / 0.03);
+  }
+  a.tile,
+  .tile-link {
+    transition: background-color 0.15s, border-color 0.15s;
+  }
+  a.tile:hover,
+  .tile-link:hover {
+    border-color: rgb(165 151 255 / 0.5);
+    background: rgb(165 151 255 / 0.09);
+  }
+  /* Balk met filters: elke groep keuzes in een eigen kader. */
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: rgb(20 22 38 / 0.75);
+    padding: 8px 12px;
+  }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: rgb(0 0 0 / 0.28);
+    padding: 3px;
+  }
+  .seg .chip:not(.chip-on) {
+    border-color: transparent;
+    background: transparent;
+  }
+  .seg .chip:not(.chip-on):hover {
+    background: rgb(255 255 255 / 0.08);
+  }
+  .eyebrow {
+    font-family: var(--font-barlow), sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .btn,
+  .btn-primary,
+  .btn-danger,
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgb(255 255 255 / 0.05);
+    padding: 5px 11px;
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .btn:hover {
+    background: rgb(255 255 255 / 0.11);
+  }
+  .btn:disabled,
+  .btn-primary:disabled,
+  .btn-danger:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .btn-primary {
+    border-color: transparent;
+    background: var(--accent-fill);
+    color: #fff;
+    font-weight: 500;
+  }
+  .btn-primary:hover {
+    background: #7a67ee;
+  }
+  .btn-danger {
+    border-color: rgb(255 116 133 / 0.35);
+    background: rgb(255 116 133 / 0.1);
+    color: var(--critical);
+  }
+  .btn-danger:hover {
+    background: rgb(255 116 133 / 0.22);
+  }
+  .chip {
+    border-radius: 999px;
+    color: var(--text-secondary);
+  }
+  .chip:hover {
+    color: var(--text-primary);
+    background: rgb(255 255 255 / 0.1);
+  }
+  .chip-on,
+  .chip-on:hover {
+    border-color: transparent;
+    background: var(--accent-fill);
+    color: #fff;
+    box-shadow: 0 0 18px rgb(107 87 230 / 0.45);
+  }
+  .field {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background-color: #171a2c;
+    color: var(--text-primary);
+  }
+  .field:hover {
+    border-color: rgb(255 255 255 / 0.2);
+  }
+  .pill {
+    border-radius: 6px;
+    padding: 2px 6px;
+  }
+  .dt .num .pill {
+    margin-inline: -6px; /* cijfers blijven recht onder elkaar */
+  }
+  /* Knop met wisselende tekst: beide teksten liggen op elkaar, dus de maat verandert niet bij een klik. */
+  .swap {
+    display: inline-grid;
+    justify-items: center;
+  }
+  .swap > * {
+    grid-area: 1 / 1;
+  }
+  .swap > [data-off] {
+    visibility: hidden;
+  }
+
+  .pitch {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgb(70 223 160 / 0.2);
+    border-radius: 18px;
+    background:
+      radial-gradient(70% 55% at 50% 0%, rgb(70 223 160 / 0.2), transparent 75%),
+      repeating-linear-gradient(180deg, rgb(255 255 255 / 0.022) 0 56px, transparent 56px 112px),
+      linear-gradient(180deg, #10291f, #0b1a18);
+  }
+  .spot {
+    border: 1px solid rgb(255 255 255 / 0.12);
+    border-radius: 14px;
+    background: rgb(12 14 26 / 0.82);
+    box-shadow: inset 0 -2px 0 var(--tone), 0 6px 20px -8px var(--tone);
+    transition: background-color 0.15s, border-color 0.15s;
+  }
+  .spot:hover {
+    background: rgb(29 32 54 / 0.95);
+  }
+  .spot[aria-current] {
+    border-color: var(--accent);
+    background: #282450;
+  }
 }
 
 /* Datatabellen: stijl op de tabel in plaats van op elke cel (scheelt veel HTML). In een laag, zodat
@@ -98,11 +297,10 @@ body {
     font-weight: 500;
     color: var(--text-muted);
     white-space: nowrap;
-    background: var(--surface-1);
     border-bottom: 1px solid var(--border);
   }
   .dt td {
-    padding: 4px 8px;
+    padding: 6px 8px;
     white-space: nowrap;
     border-top: 1px solid var(--border);
   }
@@ -110,17 +308,24 @@ body {
     border-top: 0;
   }
   .dt tbody tr:hover td {
-    background: var(--surface-2);
+    background: rgb(255 255 255 / 0.045);
   }
   .dt .num {
     font-variant-numeric: tabular-nums;
     text-align: right;
+  }
+  .dt tr[aria-selected="true"] td {
+    background: rgb(107 87 230 / 0.28);
+  }
+  .dt tr[aria-selected="true"] td:first-child {
+    box-shadow: inset 3px 0 0 var(--accent);
   }
   /* Vaste kop en eerste kolom bij scrollen binnen de tabel. */
   .dt-sticky thead th {
     position: sticky;
     top: 0;
     z-index: 2;
+    background: var(--surface-1);
   }
   .dt-sticky th:first-child,
   .dt-sticky td:first-child {

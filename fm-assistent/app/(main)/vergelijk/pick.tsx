@@ -17,7 +17,7 @@ export function Pick({ label, name, value, query, groups }: {
       <select
         value={value} disabled={pending}
         onChange={(e) => { const u = new URLSearchParams({ ...query, [name]: e.target.value }); start(() => router.replace(`/vergelijk?${u}`, { scroll: false })); }}
-        className="max-w-64 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-sm text-[var(--text-primary)]"
+        className="field w-full px-2 py-1.5 text-sm text-[var(--text-primary)]"
       >
         <option value="">Kies…</option>
         {groups.map((g) => g.options.length > 0 && (

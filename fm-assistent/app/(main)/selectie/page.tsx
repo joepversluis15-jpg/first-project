@@ -1,6 +1,7 @@
-import { activeSave, analyze, focusOf, pctOn, totalOf, type Rated } from "@/lib/fm";
+import { activeSave, analyze, competitionName, focusOf, pctOn, totalOf, type Rated } from "@/lib/fm";
 import { GROUP_LABEL, explain, retrainScore } from "@/lib/scoring";
 import { FOCUS } from "@/lib/potential";
+import { categoryAxes, countingAxes, distribution } from "@/lib/profile";
 import { phaseGap } from "@/lib/tactic";
 import { money, pct10k, shortDate, squadStatus } from "@/lib/format";
 import { Card } from "../ui";
@@ -30,7 +31,9 @@ export default async function SelectiePage() {
       const gap = phaseGap(p.positions, plek);
       scores[role.key] = {
         now: s.now, future: s.future, total: totalOf(r, s, focus), pct: pctOn(c, s.now), futurePct: pctOn(c, s.future),
-        reasons: explain(p.attributes, a.norms[plek.group] ?? {}, plek.group, plek.role).slice(0, 4),
+        reasons: explain(p.attributes, a.norms[plek.group] ?? {}, plek.group, plek.role).slice(0, 5),
+        profile: categoryAxes(p.attributes, a.league[plek.group], plek.group),
+        counting: countingAxes(p.attributes, a.league[plek.group], plek.group, plek.role),
         note: gap ? `Lage positiekennis: ${gap}` : null,
       };
     }
@@ -54,10 +57,16 @@ export default async function SelectiePage() {
     };
   };
 
+  const roleInfo = (r: (typeof a.roles)[number]) => {
+    const c = a.comparisons.find((x) => x.plek === r.plekken[0])!;
+    return { group: GROUP_LABEL[r.group].toLowerCase(), spread: distribution(c.leagueScores, c.median) };
+  };
+
   return (
     <Players
       rows={a.rated.filter((r) => r.best).map(toRow)}
-      roles={a.roles.map((r) => ({ key: r.key, label: r.label, title: r.role ?? GROUP_LABEL[r.group] }))}
+      roles={a.roles.map((r) => ({ key: r.key, label: r.label, title: r.role ?? GROUP_LABEL[r.group], ...roleInfo(r) }))}
+      competition={competitionName(a.competition.competition_id)}
       focus={FOCUS[focus].label.toLowerCase()}
     />
   );

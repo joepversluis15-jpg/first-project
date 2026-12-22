@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { chooseSave, setRole, setSetting, stopApp, syncNow } from "./actions";
+import { Swap } from "./ui";
 
 export function SyncButton() {
   const [pending, start] = useTransition();
@@ -18,9 +19,9 @@ export function SyncButton() {
         onClick={() => start(async () => setResult(await syncNow()))}
         disabled={pending}
         title="Leest je save opnieuw in (duurt ongeveer anderhalve minuut)"
-        className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-2.5 py-1 text-xs hover:bg-[var(--surface-2)] disabled:opacity-60"
+        className="btn"
       >
-        {pending ? "Bezig… (± 1,5 min)" : "↻ Sync"}
+        <Swap on={pending} a="↻ Sync" b="Bezig…" />
       </button>
     </div>
   );
@@ -36,9 +37,9 @@ export function StopButton() {
         onClick={() => start(async () => setResult(await stopApp()))}
         disabled={pending}
         title="Zet de site en de sync uit"
-        className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-2.5 py-1 text-xs hover:bg-[var(--surface-2)] disabled:opacity-60"
+        className="btn"
       >
-        {pending ? "Stopt…" : "■ Stop"}
+        <Swap on={pending} a="■ Stop" b="Stopt…" />
       </button>
       {result?.ok && createPortal(
         <div role="alertdialog" aria-labelledby="gestopt" className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-[var(--page)] px-4 text-center">
@@ -52,7 +53,7 @@ export function StopButton() {
 }
 
 const select =
-  "rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-1.5 py-1 text-xs text-[var(--text-primary)] disabled:opacity-60";
+  "field px-1.5 py-1 text-xs text-[var(--text-primary)] disabled:opacity-60";
 
 export function SaveSelect({ saves, current }: { saves: { id: string; name: string }[]; current: string }) {
   const [pending, start] = useTransition();

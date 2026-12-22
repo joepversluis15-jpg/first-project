@@ -5,6 +5,8 @@ import { nl } from "@/lib/format";
 import { pctColor } from "../ui";
 
 export type Phase = "met" | "zonder";
+/** Andere inhoud voor een vakje dan naam en score. */
+export type Tile = { name: string; big: string; tone: string; foot?: string };
 
 const lineOf = (code: string) =>
   code === "GK" ? 0 : /^D[LRC]$/.test(code) ? 1 : /^WB/.test(code) ? 2 : code === "DM" ? 2 : /^M/.test(code) ? 3 : /^AM/.test(code) ? 4 : 5;
@@ -16,10 +18,11 @@ function column(code: string, side: string): number {
 }
 
 /** De elf op het veld. Rand: groen of rood tegenover de competitie. Streep eronder: hier staat iemand beters op de bank. */
-export function Pitch({ comparisons, xi, phase, selected, better, href }: {
+export function Pitch({ comparisons, xi, phase, selected, better, tiles, href }: {
   comparisons: SlotComparison[]; xi: XiSlot<Player>[]; phase: Phase; selected: number | null;
   /** plek -> naam van de betere keuze */
   better: Map<number, string>;
+  tiles?: Map<number, Tile>;
   href: (plek: number) => string;
 }) {
   const spots = comparisons.map((c, i) => {
@@ -31,27 +34,31 @@ export function Pitch({ comparisons, xi, phase, selected, better, href }: {
   const lines = [...new Set(spots.map((s) => s.line))].sort((a, b) => b - a);
   return (
     <div
-      className="grid gap-x-1.5 gap-y-3 rounded-lg border border-[var(--pitch-line)] bg-[var(--pitch)] p-3"
+      className="pitch grid gap-x-2.5 gap-y-5 p-5"
       style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}
     >
+      <Lines />
       {spots.map(({ c, x, line, col, code }) => {
         const pct = pctOn(c, x.score);
         const on = selected === c.plek.n;
         const swap = better.get(c.plek.n);
+        const tile = tiles?.get(c.plek.n);
+        const color = tile?.tone ?? pctColor(pct);
         return (
           <Link
             key={c.plek.n}
             href={href(c.plek.n)}
             scroll={false}
             aria-current={on ? "true" : undefined}
-            className={`min-w-0 rounded-md border-t-4 bg-[var(--surface-1)] px-2 py-1.5 text-center shadow-sm hover:bg-[var(--surface-2)] ${on ? "outline-2 outline-[var(--accent)]" : ""}`}
-            style={{ gridColumn: col, gridRow: lines.indexOf(line) + 1, borderTopColor: pctColor(pct) }}
+            className={"spot relative min-w-0 px-2 py-2 text-center"}
+            style={{ gridColumn: col, gridRow: lines.indexOf(line) + 1, "--tone": color } as React.CSSProperties}
           >
             <span className="block truncate text-[11px] font-medium text-[var(--text-secondary)]" title={(phase === "met" ? c.plek.role : c.plek.oopRole) ?? code}>
               {phase === "met" ? c.plek.code : code}
             </span>
-            <span className={`block truncate text-xs font-semibold ${x.player ? "" : "text-[var(--critical)]"}`}>{x.player ? lastName(x.player.name) : "niemand"}</span>
-            <span className="tabular block text-base font-semibold leading-tight" style={{ color: pctColor(pct) }}>{x.score != null ? nl(x.score, 1) : "–"}</span>
+            <span className={`block display truncate text-[17px] font-semibold leading-tight ${x.player ? "" : "text-[var(--critical)]"}`}>{tile?.name ?? (x.player ? lastName(x.player.name) : "niemand")}</span>
+            <span className="display tabular block text-[28px] font-semibold leading-none" style={{ color }}>{tile?.big ?? (x.score != null ? nl(x.score, 1) : "–")}</span>
+            {tile?.foot && <span className="mt-1 block truncate text-[11px] text-[var(--text-secondary)]">{tile.foot}</span>}
             {swap && <span className="mt-0.5 block truncate rounded bg-[var(--warn-bg)] px-1 text-[10px]">beter: {lastName(swap)}</span>}
           </Link>
         );
@@ -60,8 +67,19 @@ export function Pitch({ comparisons, xi, phase, selected, better, href }: {
   );
 }
 
+/** Veldlijnen, alleen decoratie. Jouw doel ligt onderaan. */
+function Lines() {
+  return (
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)]"
+      fill="none" stroke="rgb(255 255 255 / 0.13)" strokeWidth="1">
+      <path vectorEffect="non-scaling-stroke" d="M0.5 0.5h99v99h-99z M0.5 50h99 M28 0.5v14h44v-14 M28 99.5v-14h44v14 M40 0.5v5h20v-5 M40 99.5v-5h20v5" />
+      <ellipse vectorEffect="non-scaling-stroke" cx="50" cy="50" rx="10" ry="12" />
+    </svg>
+  );
+}
+
 /** "Eric da Silva Moreira" -> "da Silva Moreira"; een enkele naam blijft staan. */
-function lastName(name: string) {
+export function lastName(name: string) {
   const parts = name.split(" ");
   return parts.length > 1 ? parts.slice(1).join(" ") : name;
 }

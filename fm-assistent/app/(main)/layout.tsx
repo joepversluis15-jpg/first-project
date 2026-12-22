@@ -18,10 +18,10 @@ export default async function MainLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       {/* Eén compacte, vaste balk: wie, waar, en de instellingen die voor elke pagina gelden. */}
-      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--page)]/95 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-[1500px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
+      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[#0b0c17]/85 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-[1720px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
           <div className="min-w-0">
-            <div className="truncate text-base font-semibold leading-tight">{save ? save.managed_club_name : "FM Assistent"}</div>
+            <div className="display truncate text-[22px] font-semibold leading-none">{save ? save.managed_club_name : "FM Assistent"}</div>
             {save && (
               <div className="text-[11px] leading-tight text-[var(--text-muted)]" title={save.synced_at ? `Gesynct ${when(save.synced_at)}` : "Nooit gesynct"}>
                 {shortDate(save.in_game_date)} · gesynct {save.synced_at ? when(save.synced_at) : "nooit"}
@@ -59,9 +59,9 @@ export default async function MainLayout({ children }: LayoutProps<"/">) {
           </p>
         )}
       </header>
-      <main className="mx-auto w-full max-w-[1500px] px-4 py-4">
+      <main className="mx-auto w-full max-w-[1720px] px-4 py-4">
         {save ? children : (
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-6 text-sm text-[var(--text-secondary)]">
+          <div className="card p-6 text-sm text-[var(--text-secondary)]">
             Nog geen save gesynct. Start het sync-programma op je pc: <code>uv run fm_sync.py watch</code> in de map <code>fm-assistent/sync</code>.
           </div>
         )}

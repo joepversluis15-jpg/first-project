@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { activeSave, analyze, pctOn, playerHistory } from "@/lib/fm";
+import { activeSave, analyze, competitionName, pctOn, playerHistory } from "@/lib/fm";
 import { bestShownGroup, buildTimeline, shownAttributes, shownGroups, showValue } from "@/lib/history";
 import { attrLabel } from "@/lib/attributes";
 import { GROUP_LABEL, WEIGHTS, explain, rangeScore } from "@/lib/scoring";
+import { categoryAxes, countingAxes } from "@/lib/profile";
+import { PlayerRadar } from "../../graphics";
 import { HORIZON } from "@/lib/potential";
 import { people } from "@/lib/people";
 import { loadScouted } from "@/lib/scouted";
 import { output } from "@/lib/output";
 import { nl, shortDate, signed } from "@/lib/format";
-import { Attr, Card, Reasons, Score, Table, button } from "../../ui";
+import { Attr, Card, Reasons, Ring, Score, Table, button } from "../../ui";
 import { Growth, type GrowthPoint } from "./growth";
 
 export default async function SpelerPage({ params }: PageProps<"/speler/[uid]">) {
@@ -50,19 +52,30 @@ export default async function SpelerPage({ params }: PageProps<"/speler/[uid]">)
   const st = rated?.stats;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="min-w-0 flex-1">
           <Link href={own ? "/selectie" : "/scouting"} className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">← {own ? "Selectie" : "Scouting"}</Link>
-          <h1 className="text-lg font-semibold">{current?.name ?? latest!.name}</h1>
+          <h1 className="display text-[34px] font-semibold leading-tight">{current?.name ?? latest!.name}</h1>
           <p className="text-xs text-[var(--text-muted)]">
             {[current?.age != null && `${current.age} jaar`, current?.club_name ?? latest?.club_name, positions.join(", ")].filter(Boolean).join(" · ")}
           </p>
         </div>
-        {person && <Link href={`/vergelijk?a=${uid}${top ? `&rol=${encodeURIComponent(top.role.key)}` : ""}`} className={`${button} ml-auto`}>Vergelijk met…</Link>}
+        {top && a && (
+          <dl className="flex gap-2">
+            <Ring label={`${top.role.label} nu`} value={top.l.now} pct={pctOn(a.comparisons.find((x) => x.plek === top.role.plekken[0])!, top.l.now)} />
+            <Ring label={`Over ${HORIZON} jr`} value={top.l.future} pct={top.l.future != null ? pctOn(a.comparisons.find((x) => x.plek === top.role.plekken[0])!, top.l.future) : null} hint="Potentie onbekend" />
+          </dl>
+        )}
+        {person && <Link href={`/vergelijk?a=${uid}${top ? `&rol=${encodeURIComponent(top.role.key)}` : ""}`} className={button}>Vergelijk met…</Link>}
       </div>
 
       <div className="grid items-start gap-3 md:grid-cols-2">
+        {top && a && person && (
+          <Card title="Tegenover de competitie" sub={`Als ${GROUP_LABEL[top.role.group].toLowerCase()}, tegenover ${a.groupScores[top.role.group]?.length ?? 0} basisspelers in de ${competitionName(a.competition.competition_id)}`}>
+            <PlayerRadar profile={categoryAxes(person.attributes, a.league[top.role.group], top.role.group)} counting={countingAxes(person.attributes, a.league[top.role.group], top.role.group, top.role.role)} />
+          </Card>
+        )}
         <Card title="Score per rol in je tactiek">
           {levels.length === 0 ? <p className="text-sm text-[var(--text-secondary)]">Hij speelt geen positie uit je tactiek, of er zijn te weinig attributen bekend.</p> : (
             <Table>
@@ -89,7 +102,7 @@ export default async function SpelerPage({ params }: PageProps<"/speler/[uid]">)
           )}
         </Card>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 md:col-span-2 md:grid md:grid-cols-2 md:items-start">
           <Card
             title="Groei"
             sub={rated ? `CA ${rated.p.ca ?? "–"}, verwacht ${rated.projectedCa ?? "–"} over ${HORIZON} jaar, PA ${rated.p.pa ?? "–"}` : "Volgens de sterren van je scouts"}
@@ -111,7 +124,7 @@ export default async function SpelerPage({ params }: PageProps<"/speler/[uid]">)
       </div>
 
       {timeline.length > 0 && (
-        <details className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4 py-3">
+        <details className="card px-4 py-3">
           <summary className="cursor-pointer text-sm font-medium">Alle attributen en metingen</summary>
           <div className="mt-2">
             <Table>

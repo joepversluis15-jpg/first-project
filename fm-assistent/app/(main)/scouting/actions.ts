@@ -75,11 +75,38 @@ export async function updateScouted(id: string, change: { shortlist?: boolean; n
   revalidatePath("/", "layout");
 }
 
-export async function deleteScouted(id: string) {
+// Net verwijderde rijen, voor "Ongedaan maken". Alleen in het geheugen: na een herstart zijn ze echt weg.
+const removed = new Map<string, Record<string, unknown>>();
+
+export async function deleteScouted(id: string): Promise<{ ok: boolean }> {
   await requireOwner();
   const save = await activeSave();
-  if (!save || !ID.test(id)) return;
-  const { error } = await supabaseAdmin().from("fm_scouted").delete().eq("id", id).eq("save_id", save.id);
-  if (error) throw new Error(error.message);
+  if (!save || !ID.test(id)) return { ok: false };
+  const { data, error } = await supabaseAdmin().from("fm_scouted").delete().eq("id", id).eq("save_id", save.id).select().maybeSingle();
+  if (error) {
+    console.error("deleteScouted", error);
+    return { ok: false };
+  }
+  if (data) {
+    removed.set(id, data);
+    if (removed.size > 100) removed.delete(removed.keys().next().value!);
+  }
   revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Zet een net verwijderde speler terug, met notitie, sterren en shortlist. */
+export async function restoreScouted(id: string): Promise<{ ok: boolean }> {
+  await requireOwner();
+  const save = await activeSave();
+  const row = removed.get(id);
+  if (!save || !row || row.save_id !== save.id) return { ok: false };
+  const { error } = await supabaseAdmin().from("fm_scouted").insert(row);
+  if (error) {
+    console.error("restoreScouted", error);
+    return { ok: false };
+  }
+  removed.delete(id);
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

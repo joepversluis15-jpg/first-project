@@ -68,7 +68,6 @@ export default async function CompetitiePage() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-        Vergelijk met
         <SettingSelect
           label="Vergelijk met"
           setting="competition_id"

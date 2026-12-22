@@ -19,7 +19,7 @@ export function AddSelect({ kind, plan, label, groups }: {
     <select
       aria-label={label} value="" disabled={pending}
       onChange={(e) => { const v = e.target.value; if (v) start(() => (kind === "out" ? setPlan([...plan.out, Number(v)], plan.in) : setPlan(plan.out, [...plan.in, v]))); }}
-      className="mt-2 w-full rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-sm"
+      className="mt-2 w-full field px-2 py-1.5 text-sm"
     >
       <option value="">{label}…</option>
       {groups.map((g) => g.options.length > 0 && (

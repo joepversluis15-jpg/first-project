@@ -25,7 +25,7 @@ export function Growth({ points }: { points: GrowthPoint[] }) {
             const p = active ? (payload?.[0]?.payload as GrowthPoint | undefined) : undefined;
             if (!p) return null;
             return (
-              <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs">
+              <div className="field px-3 py-2 text-xs">
                 {date(p.t)}: <strong>{nl((p.score ?? p.expected)!)}</strong>{p.score == null && " verwacht"}
               </div>
             );

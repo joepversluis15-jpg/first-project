@@ -13,7 +13,7 @@ const LINKS = [
 export function Nav() {
   const path = usePathname();
   return (
-    <nav className="flex rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-0.5 text-sm" aria-label="Hoofdmenu">
+    <nav className="flex rounded-full border border-[var(--border)] bg-white/5 p-1 text-sm" aria-label="Hoofdmenu">
       {LINKS.map((l) => {
         const active = path.startsWith(l.href);
         return (
@@ -21,7 +21,7 @@ export function Nav() {
             key={l.href}
             href={l.href}
             aria-current={active ? "page" : undefined}
-            className={`rounded-md px-2.5 py-1 ${active ? "bg-[var(--accent)] text-white" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
+            className={`rounded-full px-3.5 py-1 transition-colors ${active ? "bg-[var(--accent-fill)] text-white shadow-[0_0_18px_rgb(107_87_230/0.5)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}
           >
             {l.label}
           </Link>

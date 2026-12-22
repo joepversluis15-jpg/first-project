@@ -1,12 +1,14 @@
 import Link from "next/link";
-import { activeSave, analyze, pctOn } from "@/lib/fm";
+import { activeSave, analyze, competitionName, pctOn } from "@/lib/fm";
 import { loadScouted } from "@/lib/scouted";
 import { people, type Person } from "@/lib/people";
 import { attrLines, better, conclusion, goalDiff, type Range } from "@/lib/compare";
 import { attrLabel } from "@/lib/attributes";
 import { GROUP_LABEL } from "@/lib/scoring";
 import { nl, signed } from "@/lib/format";
-import { Attr, Card, Score, Table } from "../ui";
+import { Attr, Card, Ring, Table } from "../ui";
+import { countingAxes } from "@/lib/profile";
+import { Radar } from "../graphics";
 import { Pick } from "./pick";
 
 export default async function VergelijkPage({ searchParams }: PageProps<"/vergelijk">) {
@@ -30,9 +32,14 @@ export default async function VergelijkPage({ searchParams }: PageProps<"/vergel
   ];
   const la = one?.level(role) ?? null, lb = two?.level(role) ?? null;
 
+  // Alleen assen die van beide spelers bekend zijn.
+  const axesOf = (p: Person | null) => countingAxes(p?.attributes, a.league[role.group], role.group, role.role);
+  const xs = axesOf(one), ys = axesOf(two);
+  const radar = [xs.filter((x) => ys.some((y) => y.key === x.key)), ys.filter((y) => xs.some((x) => x.key === y.key))];
+
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-3">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Pick label="Speler 1" name="a" value={query.a} query={query} groups={groups} />
         <Pick label="Speler 2" name="b" value={query.b} query={query} groups={groups} />
         <Pick label="Als" name="rol" value={role.key} query={query} groups={[{ label: "Rollen in je tactiek", options: a.roles.map((r) => ({ value: r.key, label: `${r.label}${r.role ? ` (${r.role})` : ""}` })) }]} />
@@ -41,7 +48,7 @@ export default async function VergelijkPage({ searchParams }: PageProps<"/vergel
       {!one || !two ? <p className="py-4 text-sm text-[var(--text-secondary)]">Kies twee spelers. Dat kunnen eigen spelers zijn, gescoute spelers, of een van elk.</p> : (
         <>
           <Card>
-            <p className="text-sm font-medium">
+            <p className="text-base font-medium">
               {la && lb ? conclusion({ ...la, name: one.name }, { ...lb, name: two.name }) : `Van ${la ? two.name : one.name} zijn te weinig attributen bekend om te vergelijken.`}
             </p>
             {la && lb && <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{two.name} in plaats van {one.name} als {role.role ?? GROUP_LABEL[role.group]}: ongeveer {signed(goalDiff(role.group, role.role, la, lb))} doelsaldo per seizoen, nu.</p>}
@@ -53,9 +60,9 @@ export default async function VergelijkPage({ searchParams }: PageProps<"/vergel
                 <div key={p.uid}>
                   <Link href={`/speler/${p.uid}`} className="text-sm font-semibold hover:text-[var(--accent)] hover:underline">{p.name}</Link>
                   <div className="truncate text-xs text-[var(--text-muted)]">{[p.age && `${p.age} jaar`, p.club, p.positions.join(", ")].filter(Boolean).join(" · ")}</div>
-                  <dl className="mt-2 flex gap-5">
-                    <div><dt className="text-[11px] text-[var(--text-muted)]">Nu</dt><dd><Score value={l?.now} pct={l ? pctOn(comparison, l.now) : null} big /></dd></div>
-                    <div><dt className="text-[11px] text-[var(--text-muted)]">Over 3 jaar</dt><dd>{l?.future != null ? <Score value={l.future} pct={pctOn(comparison, l.future)} big /> : <span className="text-2xl text-[var(--text-muted)]">?</span>}</dd></div>
+                  <dl className="mt-3 flex gap-2">
+                    <Ring label="Nu" value={l?.now} pct={l ? pctOn(comparison, l.now) : null} />
+                    <Ring label="Over 3 jaar" value={l?.future} pct={l?.future != null ? pctOn(comparison, l.future) : null} hint="Potentie onbekend" />
                   </dl>
                   {l && l.low !== l.high && <p className="text-xs text-[var(--text-muted)]">Volgens je scouts tussen {nl(l.low, 1)} en {nl(l.high, 1)}</p>}
                 </div>
@@ -63,6 +70,10 @@ export default async function VergelijkPage({ searchParams }: PageProps<"/vergel
             </div>
           </Card>
 
+          <div className="grid items-start gap-3 lg:grid-cols-2">
+          <Card title="Over elkaar" sub={`De attributen die op deze rol het meest opleveren, tegenover de basisspelers in de ${competitionName(a.competition.competition_id)}`}>
+            <Radar axes={radar[0]} other={radar[1]} names={[one.name, two.name]} />
+          </Card>
           <Card title="Attributen die tellen" sub={`Voor ${role.role ?? GROUP_LABEL[role.group]}, belangrijkste eerst. Vet is zeker beter.`}>
             <Table>
               <thead><tr><th>Attribuut</th><th className="num">{one.name}</th><th className="num">{two.name}</th></tr></thead>
@@ -77,8 +88,9 @@ export default async function VergelijkPage({ searchParams }: PageProps<"/vergel
               </tbody>
             </Table>
           </Card>
+          </div>
 
-          <details className="rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4 py-3">
+          <details className="card px-4 py-3">
             <summary className="cursor-pointer text-sm font-medium">Andere rollen, waarde en contract</summary>
             <div className="mt-2">
               <Table>

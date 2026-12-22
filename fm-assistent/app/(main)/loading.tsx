@@ -1,6 +1,6 @@
 // Direct zichtbaar na een klik in het menu, terwijl de pagina op de server wordt opgebouwd.
 export default function Loading() {
-  const block = "animate-pulse rounded-xl border border-[var(--border)] bg-[var(--surface-1)]";
+  const block = "animate-pulse card";
   return (
     <div className="flex flex-col gap-3" aria-busy="true" aria-label="Laden">
       <div className={`${block} h-16`} />

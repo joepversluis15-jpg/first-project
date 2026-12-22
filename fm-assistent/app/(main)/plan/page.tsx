@@ -51,7 +51,7 @@ export default async function PlanPage() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex gap-1">
+      <div className="seg self-start">
         <Link href="/scouting" className={chip(false)}>Gescoute spelers</Link>
         <Link href="/plan" className={chip(true)}>Transferplan</Link>
       </div>

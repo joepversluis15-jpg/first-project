@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { button } from "../ui";
+import { Swap, button } from "../ui";
 import { Stars } from "./cards";
 import { findPlayer, readScreenshot, saveReviewed, type Review } from "./actions";
 
@@ -72,7 +72,7 @@ export function Upload({ keys }: { keys: Key[] }) {
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); add([...e.dataTransfer.files]); }}
-        className={`flex cursor-pointer flex-wrap items-center justify-center gap-x-2 rounded-lg border-2 border-dashed px-3 py-3 text-center text-sm focus-within:border-[var(--accent)] ${drag ? "border-[var(--accent)] bg-[var(--surface-2)]" : "border-[var(--border)]"}`}
+        className={`flex cursor-pointer flex-wrap items-center justify-center gap-x-2 rounded-[18px] border-2 border-dashed px-3 py-4 transition-colors hover:border-[var(--accent)] text-center text-sm focus-within:border-[var(--accent)] ${drag ? "border-[var(--accent)] bg-[var(--surface-2)]" : "border-white/15 bg-white/[0.03]"}`}
       >
         <span className="font-medium">Plak een screenshot met Ctrl+V</span>
         <span className="text-[var(--text-secondary)]">of sleep of kies een bestand. Een spelersprofiel geeft de beste beoordeling.</span>
@@ -82,7 +82,7 @@ export function Upload({ keys }: { keys: Key[] }) {
       {items.map((it) => it.state === "controle"
         ? <ReviewPanel key={it.id} item={it} keys={keys} onDone={(m) => { setDone(m); remove(it); }} onCancel={() => remove(it)} />
         : (
-          <div key={it.id} className="flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-sm">
+          <div key={it.id} className="flex items-center gap-3 card px-3 py-2 text-sm">
             {/* eslint-disable-next-line @next/next/no-img-element -- lokale voorvertoning, geen bestand op de server */}
             <img src={it.preview} alt="" className="h-9 w-16 rounded object-cover" />
             {it.state === "bezig" ? <span role="status">Screenshot wordt uitgelezen…</span> : (
@@ -94,7 +94,7 @@ export function Upload({ keys }: { keys: Key[] }) {
   );
 }
 
-const field = "rounded-md border border-[var(--border)] bg-[var(--page)] px-2 py-1 text-xs";
+const field = "field px-2 py-1 text-xs";
 const show = (a?: { min: number; max: number }) => (!a ? "" : a.min === a.max ? String(a.min) : `${a.min}-${a.max}`);
 /** "14" of "12-15"; null als het geen geldige waarde is. */
 function parseRange(text: string): { min: number; max: number } | null {
@@ -125,13 +125,13 @@ function ReviewPanel({ item, keys, onDone, onCancel }: { item: Item; keys: Key[]
   };
 
   return (
-    <section className="rounded-xl border-2 border-[var(--accent)] bg-[var(--surface-1)] p-3">
+    <section className="card !border-[var(--accent)] p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold">Klopt dit?</h2>
         <a href={item.preview} target="_blank" rel="noreferrer" className="text-xs text-[var(--accent)] hover:underline">Screenshot bekijken</a>
         <span className="ml-auto flex gap-2">
           <button type="button" className={button} onClick={onCancel} disabled={busy}>Weggooien</button>
-          <button type="button" onClick={save} disabled={busy || !players.length} className="rounded-md bg-[var(--accent)] px-3 py-1 text-xs font-medium text-white disabled:opacity-60">
+          <button type="button" onClick={save} disabled={busy || !players.length} className="btn-primary">
             {busy ? "Opslaan…" : players.length === 1 ? "Speler opslaan" : `${players.length} spelers opslaan`}
           </button>
         </span>
@@ -184,7 +184,7 @@ function ReviewRow({ p, keys, single, onChange, onRemove }: { p: Review; keys: K
         <span className="ml-auto flex items-center gap-3 text-xs">
           <Stars label="Nu" value={p.ca_stars} onChange={(v) => onChange({ ca_stars: v })} />
           <Stars label="Potentie" value={p.pa_stars} onChange={(v) => onChange({ pa_stars: v })} />
-          <button type="button" className={button} aria-expanded={open} onClick={() => setOpen(!open)}>Attributen {open ? "▴" : "▾"}</button>
+          <button type="button" className={button} aria-expanded={open} onClick={() => setOpen(!open)}>Attributen <Swap on={open} a="▾" b="▴" /></button>
           {!single && <button type="button" className="text-[var(--text-muted)] hover:text-[var(--critical)]" onClick={onRemove} aria-label={`${p.name} niet opslaan`}>✕</button>}
         </span>
       </div>
