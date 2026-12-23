@@ -218,7 +218,8 @@ export const SLOT_LABEL: Record<Slot, string> = {
 };
 export const DEFAULT_FORMATION = "4-2-3-1";
 
-export const MIN_FAMILIARITY = 15;
+/** Vanaf hier mag iemand op een plek staan. Wat ontbreekt kost punten (knowledgeCost). */
+export const MIN_FAMILIARITY = 12;
 
 export function slotFamiliarity(positions: Record<string, number> | null | undefined, slot: Slot): number {
   if (!positions) return 0;
@@ -252,7 +253,7 @@ export function codesFitSlot(codes: string[], slot: Slot): "ja" | "nee" | "onbek
   return SLOT_CODES[slot].some((c) => up.includes(c)) ? "ja" : "nee";
 }
 
-/** Waarschuwing als een speler op een wingslot de middenveldkant mist (onder 15). */
+/** Waarschuwing als een speler op een wingslot de middenveldkant mist. */
 export function wingWarning(positions: Record<string, number> | null | undefined, slot: Slot): string | null {
   if (slot !== "MWBR" && slot !== "MWBL") return null;
   const key = slot === "MWBR" ? "mr" : "ml";
@@ -277,13 +278,22 @@ export function groupsForPositions(codes: string[]): Group[] {
 
 // ---------------------------------------------------------------- positiekennis
 
-// Alle veldspelers op positiekennis 10 in plaats van 20 kost 0,30 xPts per wedstrijd (caiograco): ongeveer 0,19
-// doelsaldo per seizoen per punt kennis per speler. Een keeper op 10: 0,7 tegengoal per wedstrijd, dus 2,7.
-const knowledgeCost = (g: Group) => (g === "GK" ? 2.7 : 0.19);
+// Wat te weinig positiekennis kost, in doelsaldo per seizoen op kennis 10 (caiograco, 20.000 opstellingen met vaste elf):
+// spitsen het meest, dan aanvallende middenvelders, achterin weinig. Vanaf 16 meet hij niets, onder 10 wordt het voor
+// veldspelers niet erger. HarvestGreen vindt dezelfde volgorde, maar ziet voorin ook op 16 nog verlies: daar begint
+// de aftrek daarom al onder 18. Een keeper op 10 laat 0,42 goal per wedstrijd meer door.
+const AT_TEN: Record<Group, number> = { GK: 16, CB: 1.7, FB: 1.7, DM: 1.7, CM: 1.7, W: 2.5, AMC: 2.5, ST: 2.9 };
+const FRONT = new Set<Group>(["W", "AMC", "ST"]);
+
+function knowledgeCost(familiarity: number, g: Group): number {
+  const from = FRONT.has(g) ? 18 : 16;
+  const missing = Math.max(0, from - Math.max(familiarity, g === "GK" ? 5 : 10));
+  return (missing / (from - 10)) * AT_TEN[g];
+}
 
 /** Hoeveel scorepunten een speler verliest doordat hij de positie niet volledig kent. */
 export function knowledgePenalty(familiarity: number, g: Group, role?: string | null): number {
-  return round2((Math.max(0, 20 - familiarity) * knowledgeCost(g)) / impactWeight(g, role));
+  return round2(knowledgeCost(familiarity, g) / impactWeight(g, role));
 }
 
 /** Score op een plek: attributen voor die rol, min de aftrek voor positiekennis. */
@@ -294,16 +304,19 @@ export function spotScore(p: Pick<Candidate, "attributes" | "positions">, spot: 
 }
 
 /**
- * Score voor jouw eigen spelers. Op een wingplek (met bal M, zonder bal back) telt het gemiddelde van beide
- * posities. Voor andere clubs gebruiken we spotScore: die spelen jouw tactiek niet en leren dat dus ook niet.
+ * Score voor jouw eigen spelers. Op een wingplek (met bal M, zonder bal back) telt de aftrek van beide
+ * posities voor de helft. Voor andere clubs gebruiken we spotScore: die spelen jouw tactiek niet en leren dat dus ook niet.
  */
 export function ownScore(p: Pick<Candidate, "attributes" | "positions">, spot: Spot): number | null {
   const wing = spot.slot === "MWBR" ? "mr" : spot.slot === "MWBL" ? "ml" : null;
   const s = groupScore(p.attributes, spot.group, spot.role);
   if (!wing || s == null) return spotScore(p, spot);
-  const known = (eligibleFamiliarity(p.positions, spot.slot) + (p.positions?.[wing] ?? 0)) / 2;
-  return round2(Math.max(1, s - knowledgePenalty(known, spot.group, spot.role)));
+  const cost = [eligibleFamiliarity(p.positions, spot.slot), p.positions?.[wing] ?? 0].reduce((t, f) => t + knowledgePenalty(f, spot.group, spot.role), 0) / 2;
+  return round2(Math.max(1, s - cost));
 }
+
+/** Een nieuwe positie leren gaat tot 19 vlot en daarna steeds trager; na 24 lukt het nauwelijks (HarvestGreen, Troodon). */
+export const RETRAIN_MAX_AGE = 24;
 
 /**
  * Wat een speler waard zou zijn op een plek die hij nog niet kent, als hij haar volledig leert: alleen zijn
@@ -342,7 +355,7 @@ export type XiSlot<P extends Candidate = Candidate> = {
 const STAY = 0.15;
 
 /**
- * Beste opstelling: maximaliseert de totale impact; alleen spelers met positiekennis 15+.
+ * Beste opstelling: maximaliseert de totale impact; alleen spelers met genoeg positiekennis.
  * current: wie nu op welke plek staat (uid -> index), zodat de elf niet om niets door elkaar schuift.
  */
 export function bestEleven<P extends Candidate>(

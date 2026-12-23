@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import type { Reason } from "@/lib/scoring";
+import { RETRAIN_MAX_AGE, type Reason } from "@/lib/scoring";
 import type { Axis, Distribution } from "@/lib/profile";
 import { nl } from "@/lib/format";
 import { Ability, PlayerRadar, Spread } from "../graphics";
@@ -21,6 +21,8 @@ export type PlayerRow = {
   /** past nergens in de tactiek: zijn beste gewone positie */
   outside: { label: string; now: number; future: number; total: number } | null;
   ca: number | null; pa: number | null; projectedCa: number | null;
+  /** CA waarop zijn groei nu stopt; leeg als dat onbekend is */
+  ceiling: number | null; stuck: boolean;
   facts: [string, string][];
 };
 type Role = { key: string; label: string; title: string; group: string; spread: Distribution | null };
@@ -150,7 +152,7 @@ export function Players({ rows, roles, focus, competition }: { rows: PlayerRow[]
                     {matrix ? roles.map((x) => (
                       <td key={x.key} className="num">{r.scores[x.key] ? <Score value={r.scores[x.key].now} pct={r.scores[x.key].pct} />
                         : r.retrain[x.key] ? (
-                          <span className="tabular text-[var(--text-muted)] opacity-70" title={`Kent deze positie nog niet (${r.retrain[x.key].familiarity} van 20). Dit wordt zijn score als hij haar volledig leert.`}>
+                          <span className="tabular text-[var(--text-muted)] opacity-70" title={`Kent deze positie nog niet (${r.retrain[x.key].familiarity} van 20). Dit wordt zijn score als hij haar volledig leert${(r.age ?? 0) > RETRAIN_MAX_AGE ? ", maar op zijn leeftijd lukt dat nauwelijks" : ""}.`}>
                             {nl(r.retrain[x.key].score, 1)}
                           </span>
                         ) : <span className="text-[var(--border)]">·</span>}</td>
@@ -231,7 +233,8 @@ function Dossier({ r, roles, initial, competition }: { r: PlayerRow; roles: Role
         ) : <p className="tile p-3 text-sm text-[var(--text-secondary)]">Hij speelt geen positie uit je tactiek{r.outside ? `. Als ${r.outside.label.toLowerCase()} scoort hij ${nl(r.outside.now, 1)}` : ""}. Daarom is er geen vergelijking met de competitie.</p>}
         <div className="tile p-3">
           <h3 className="title mb-3">Groeiruimte</h3>
-          <Ability ca={r.ca} expected={r.projectedCa} pa={r.pa} />
+          <Ability ca={r.ca} expected={r.projectedCa} ceiling={r.ceiling} pa={r.pa} />
+          {r.stuck && !r.onLoan && <p className="mt-2 text-xs text-[var(--text-secondary)]">Hij zit aan zijn plafond en groeit nu niet meer. Een nieuw contract geeft meestal een nieuwe worp.</p>}
         </div>
         <dl className="tile grid grid-cols-2 gap-x-4 gap-y-2 p-3 text-xs">
           {r.facts.map(([k, v]) => <div key={k} className={v.length > 24 ? "col-span-2" : ""}><dt className="text-[var(--text-muted)]">{k}</dt><dd className="font-medium">{v}</dd></div>)}

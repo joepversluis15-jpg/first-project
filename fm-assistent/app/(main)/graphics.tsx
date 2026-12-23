@@ -134,12 +134,13 @@ export function Spread({ d, now, future, pct }: { d: Distribution; now: number; 
 // ---------------------------------------------------------------- ability
 
 /** CA nu, de verwachting over drie jaar en PA als plafond, op de schaal van FM (0 tot 200). */
-export function Ability({ ca, expected, pa }: { ca: number | null; expected: number | null; pa: number | null }) {
+export function Ability({ ca, expected, ceiling, pa }: { ca: number | null; expected: number | null; ceiling: number | null; pa: number | null }) {
   if (ca == null || pa == null) return null;
   const p = (v: number) => `${(v / 200) * 100}%`;
   const items: [string, number | null, React.CSSProperties][] = [
     ["CA nu", ca, { background: "var(--series-1)" }],
     ["Over 3 jaar", expected, { background: "var(--text-primary)" }],
+    ["Plafond nu", ceiling != null && ceiling < pa ? Math.max(ca, ceiling) : null, { background: "var(--series-4)" }],
     ["PA", pa, { background: "rgb(165 151 255 / 0.35)" }],
   ];
   return (
@@ -147,9 +148,10 @@ export function Ability({ ca, expected, pa }: { ca: number | null; expected: num
       <div className="relative h-3 rounded-full bg-white/[0.07]" role="img" aria-label={`CA ${ca}, verwacht ${expected ?? "onbekend"}, PA ${pa}, van maximaal 200`}>
         <span className="absolute inset-y-0 left-0 rounded-full bg-[rgb(165_151_255/0.3)]" style={{ width: p(pa) }} />
         <span className="absolute inset-y-0 left-0 rounded-full bg-[var(--series-1)]" style={{ width: p(ca) }} />
+        {ceiling != null && ceiling < pa && <span className="absolute inset-y-0 w-[2px] bg-[var(--series-4)]" style={{ left: `calc(${p(Math.max(ca, ceiling))} - 1px)` }} />}
         {expected != null && <span className="absolute -inset-y-1 w-[3px] rounded-full bg-[var(--text-primary)]" style={{ left: `calc(${p(expected)} - 1.5px)` }} />}
       </div>
-      <div className="mt-2 flex gap-5 text-xs text-[var(--text-secondary)]">
+      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[var(--text-secondary)]">
         {items.map(([l, v, style]) => v != null && <span key={l} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={style} />{l} <strong className="tabular text-[var(--text-primary)]">{v}</strong></span>)}
       </div>
     </div>

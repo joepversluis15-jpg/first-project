@@ -73,9 +73,9 @@ test("best eleven fills each slot with an eligible player and maximises impact",
   assert.equal(xi[1].player?.uid, 4);
 });
 
-test("best eleven leaves a slot empty when nobody has 15+ familiarity", () => {
+test("best eleven leaves a slot empty when nobody knows the position well enough", () => {
   const players: Candidate[] = [
-    { uid: 1, attributes: flat(15), positions: { gk: 12 } },
+    { uid: 1, attributes: flat(15), positions: { gk: 11 } },
   ];
   const xi = bestEleven(players, toSpots(["GK"]));
   assert.equal(xi[0].player, null);
@@ -84,7 +84,7 @@ test("best eleven leaves a slot empty when nobody has 15+ familiarity", () => {
 test("Trinity wing slot needs both M(R) and D/WB(R) familiarity", async () => {
   const { slotFamiliarity, FORMATIONS, SLOT_LABEL } = await import("./scoring.ts");
   assert.equal(slotFamiliarity({ mr: 16, dr: 20 }, "MWBR"), 16);
-  assert.equal(slotFamiliarity({ mr: 13, dr: 20 }, "MWBR"), 13); // Joseph: MR 13 -> niet 15+
+  assert.equal(slotFamiliarity({ mr: 13, dr: 20 }, "MWBR"), 13);
   assert.equal(slotFamiliarity({ ml: 15, wbl: 18, dl: 10 }, "MWBL"), 15);
   assert.equal(slotFamiliarity({ ml: 20, dl: 1 }, "MWBL"), 1); // Mavididi kan niet als back
   assert.deepEqual(FORMATIONS["3-1-3-3 Trinity"], ["GK", "DC", "DC", "DC", "DM", "MWBR", "MC", "MWBL", "ST", "ST", "ST"]);
@@ -93,11 +93,11 @@ test("Trinity wing slot needs both M(R) and D/WB(R) familiarity", async () => {
 
 test("best eleven picks a full-back for a Trinity wing slot; the M familiarity is only a warning", async () => {
   const { bestEleven, wingWarning } = await import("./scoring.ts");
-  const fb = { uid: 1, attributes: flat(14), positions: { dr: 20, mr: 13 } };
+  const fb = { uid: 1, attributes: flat(14), positions: { dr: 20, mr: 11 } };
   const winger = { uid: 2, attributes: flat(11), positions: { dr: 1, mr: 20 } };
   const xi = bestEleven([fb, winger], toSpots(["MWBR"]));
   assert.equal(xi[0].player?.uid, 1);
-  assert.equal(wingWarning(fb.positions, "MWBR"), "MR 13");
+  assert.equal(wingWarning(fb.positions, "MWBR"), "MR 11");
   assert.equal(wingWarning({ dr: 20, mr: 16 }, "MWBR"), null);
   assert.equal(wingWarning({ dr: 20 }, "DR"), null);
 });
@@ -149,6 +149,9 @@ test("position knowledge lowers the score on a spot, a lot for a keeper", () => 
   assert.equal(natural, groupScore(flat(14), "CB"));
   assert.ok(learning < natural && natural - learning < 1);
   assert.ok(knowledgePenalty(15, "GK") > knowledgePenalty(15, "CB"));
+  assert.equal(knowledgePenalty(16, "CB"), 0);
+  assert.equal(knowledgePenalty(5, "CB"), knowledgePenalty(10, "CB"));
+  assert.ok(knowledgePenalty(16, "ST") > 0);
 });
 
 test("explanation compares with the average starter and puts the biggest difference first", () => {

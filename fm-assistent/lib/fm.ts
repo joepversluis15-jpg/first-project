@@ -21,7 +21,7 @@ import {
   type XiSlot,
 } from "./scoring";
 import { activeTactic, distinctRoles, fallbackPlekken, plekken, type Plek, type RawTactic, type RoleKey, type Selected } from "./tactic";
-import { blend, futureScore, isFocus, projectCa, type Focus } from "./potential";
+import { blend, declineAge, futureScore, isFocus, projectCa, type Focus, type Known } from "./potential";
 import { leagueProfile, type LeagueProfile } from "./profile";
 import { lastPlayed } from "./sync-status";
 
@@ -58,6 +58,8 @@ export type Player = {
   team_slot: number | null;
   ca: number | null;
   pa: number | null;
+  /** verborgen groeiplafond 1-5, alleen van eigen spelers; 0 of leeg = onbekend */
+  growth_tier: number | null;
   natural_positions: string[] | null;
   positions: Record<string, number> | null;
   attributes: Record<string, number> | null;
@@ -76,7 +78,7 @@ export type Player = {
 };
 
 const PLAYER_COLS =
-  "uid,name,age,club_uid,club_name,team_slot,ca,pa,natural_positions,positions,attributes,personality,transfer_value,wage,contract_end,squad_status,on_loan,loan_parent_club_uid,loan_parent_club_name,loan_end,sharpness,condition,reputation_current";
+  "uid,name,age,club_uid,club_name,team_slot,ca,pa,growth_tier,natural_positions,positions,attributes,personality,transfer_value,wage,contract_end,squad_status,on_loan,loan_parent_club_uid,loan_parent_club_name,loan_end,sharpness,condition,reputation_current";
 
 // Competitie-id's uit de FM27-database (de save zelf bewaart geen namen).
 const COMPETITION_NAMES: Record<number, string> = {
@@ -271,7 +273,7 @@ export type SpotRating = { now: number; future: number; familiarity: number };
 export type Rated = {
   p: Player;
   kind: Kind;
-  /** nummer van de plek -> score; alleen plekken met positiekennis 15+ */
+  /** nummer van de plek -> score; alleen plekken die hij genoeg kent (MIN_FAMILIARITY) */
   spots: Map<number, SpotRating>;
   /** zijn beste plek in je tactiek, of zijn beste gewone positie als hij niet in de tactiek past */
   best: { plek: Plek | null; group: Group; now: number; future: number } | null;
@@ -322,8 +324,13 @@ function clubXi(uid: number, name: string, isOwn: boolean, players: Player[], sp
   };
 }
 
+/** Groeiplafond en leeftijd waarop hij fysiek terugloopt, uit zijn eigen karakter. */
+export const known = (p: Player): Required<Known> => ({
+  tier: p.growth_tier,
+  declineFrom: declineAge({ ...p.personality, determination: p.attributes?.determination, injury_proneness: p.attributes?.injury_proneness, strength: p.attributes?.strength }, (p.positions?.gk ?? 0) >= 15),
+});
 export const playerFuture = (p: Player, now: number) =>
-  p.ca != null && p.pa != null && p.age != null ? futureScore(now, p.ca, p.pa, p.age) : now;
+  p.ca != null && p.pa != null && p.age != null ? futureScore(now, p.ca, p.pa, p.age, known(p)) : now;
 
 export const focusOf = (save: Save): Focus => (isFocus(save.settings.focus) ? save.settings.focus : "balans");
 
@@ -349,7 +356,7 @@ function rate(p: Player, kind: Kind, list: Plek[], stats: SeasonStats | null): R
     const g = bestGroup(p);
     if (g) best = { plek: null, group: g.group, now: g.score, future: playerFuture(p, g.score) };
   }
-  const projectedCa = p.ca != null && p.pa != null && p.age != null ? projectCa(p.ca, p.pa, p.age) : null;
+  const projectedCa = p.ca != null && p.pa != null && p.age != null ? projectCa(p.ca, p.pa, p.age, p.growth_tier) : null;
   return { p, kind, spots, best, projectedCa, stats };
 }
 

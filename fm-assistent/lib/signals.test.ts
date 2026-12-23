@@ -40,3 +40,9 @@ test("loaned-out player better than the starter, and talents without minutes", (
 test("wages over budget", () => {
   assert.deepEqual(run([player(1, 15), player(2, 14)], [spot()], { budget: 100, payroll: 103 }), ["Je zit boven je salarisbudget"]);
 });
+
+test("ceiling and sharpness only for players who matter", () => {
+  assert.deepEqual(run([player(1, 15), player(2, 14, { age: 20, stuck: true })]), ["P2 zit aan zijn groeiplafond"]);
+  assert.deepEqual(run([player(1, 15), player(2, 14), player(3, 9, { age: 20, stuck: true })]), []);
+  assert.deepEqual(run([player(1, 15, { sharpness: 70 }), player(2, 14, { sharpness: 40 })]), ["P1 mist wedstrijdritme"]);
+});

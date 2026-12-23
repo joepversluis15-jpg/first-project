@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { activeSave, analyze, competitionName, focusOf, goalsOn, pctOn, totalOf, xiStrength, type Analysis, type SlotComparison } from "@/lib/fm";
 import { MIN_FAMILIARITY, explain, type Reason } from "@/lib/scoring";
-import { FOCUS, HORIZON } from "@/lib/potential";
+import { FOCUS, HORIZON, stuck } from "@/lib/potential";
 import { otherPhase, phaseGap, roleOptions } from "@/lib/tactic";
 import { signals, type Signal } from "@/lib/signals";
 import { attrLabel } from "@/lib/attributes";
@@ -220,6 +220,7 @@ function makeSignals(a: Analysis): Signal[] {
     players: a.rated.map((r) => ({
       uid: r.p.uid, name: r.p.name, age: r.p.age, kind: r.kind, onLoan: !!r.p.on_loan && r.kind !== "verhuurd", loanEnd: r.p.loan_end,
       contractEnd: r.p.contract_end, minutes: r.stats?.minutes ?? 0, spots: r.spots,
+      stuck: r.p.ca != null && r.p.pa != null && stuck(r.p.ca, r.p.pa, r.p.growth_tier), sharpness: r.p.sharpness == null ? null : r.p.sharpness / 100,
     })),
     spots: a.comparisons.map((c, i) => ({
       n: c.plek.n, label: c.plek.label, code: c.plek.code, p25: c.p25, median: c.median,

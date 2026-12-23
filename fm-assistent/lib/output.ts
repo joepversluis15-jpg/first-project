@@ -6,7 +6,7 @@ export const MIN_MINUTES = 450; // vijf hele wedstrijden; daaronder is het toeva
 const n1 = (x: number) => x.toFixed(1).replace(".", ",");
 
 /** Zinnen in gewone taal; leeg als er te weinig gespeeld is. */
-export function output(s: Stats | null, keeper: boolean, squadRating: number | null): string[] {
+export function output(s: Stats | null, keeper: boolean, peers: number | null): string[] {
   if (!s || s.minutes < MIN_MINUTES) return [];
   const out: string[] = [];
   if (keeper) {
@@ -20,8 +20,8 @@ export function output(s: Stats | null, keeper: boolean, squadRating: number | n
     }
     if (s.xa >= 1.5 && s.assists <= s.xa - 1.5) out.push(`Gaf ${s.assists} assists bij ${n1(s.xa)} xA: ploeggenoten laten zijn kansen liggen.`);
   }
-  if (s.rating != null && squadRating != null && Math.abs(s.rating - squadRating) >= 0.15) {
-    out.push(`Gemiddeld cijfer ${s.rating.toFixed(2).replace(".", ",")}, ${s.rating > squadRating ? "boven" : "onder"} het gemiddelde van je selectie (${squadRating.toFixed(2).replace(".", ",")}).`);
+  if (s.rating != null && peers != null && Math.abs(s.rating - peers) >= 0.15) {
+    out.push(`Gemiddeld cijfer ${s.rating.toFixed(2).replace(".", ",")}, ${s.rating > peers ? "boven" : "onder"} je andere spelers op zijn positie (${peers.toFixed(2).replace(".", ",")}).`);
   }
   return out;
 }

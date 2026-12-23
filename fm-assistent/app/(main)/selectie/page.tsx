@@ -1,6 +1,7 @@
 import { activeSave, analyze, competitionName, focusOf, pctOn, totalOf, type Rated } from "@/lib/fm";
 import { GROUP_LABEL, explain, retrainScore } from "@/lib/scoring";
-import { FOCUS } from "@/lib/potential";
+import { FOCUS, ceilingCa, stuck } from "@/lib/potential";
+import { trainingFocus } from "@/lib/training";
 import { categoryAxes, countingAxes, distribution } from "@/lib/profile";
 import { phaseGap } from "@/lib/tactic";
 import { money, pct10k, shortDate, squadStatus } from "@/lib/format";
@@ -38,6 +39,7 @@ export default async function SelectiePage() {
       };
     }
     const bestRole = r.best?.plek ? a.roles.find((x) => x.plekken.includes(r.best!.plek!))!.key : null;
+    const training = r.kind === "verhuurd" ? null : trainingFocus(p.age, r.best?.group, p.attributes);
     const end = p.on_loan ? p.loan_end : p.contract_end;
     return {
       uid: p.uid, name: p.name, age: p.age, kind: r.kind, positions: (p.natural_positions ?? []).join(", "),
@@ -45,6 +47,8 @@ export default async function SelectiePage() {
       scores, retrain, bestRole,
       outside: !bestRole && r.best ? { label: GROUP_LABEL[r.best.group], now: r.best.now, future: r.best.future, total: totalOf(r, r.best, focus) } : null,
       ca: p.ca, pa: p.pa, projectedCa: r.projectedCa,
+      ceiling: p.pa != null && p.growth_tier ? ceilingCa(p.pa, p.growth_tier) : null,
+      stuck: p.ca != null && p.pa != null && stuck(p.ca, p.pa, p.growth_tier),
       facts: [
         ["Status", r.kind === "verhuurd" ? `Verhuurd aan ${p.club_name}` : p.on_loan ? `Gehuurd van ${p.loan_parent_club_name ?? "?"}` : squadStatus(p.squad_status)],
         [r.kind === "verhuurd" || p.on_loan ? "Huur tot" : "Contract tot", shortDate(end)],
@@ -52,7 +56,9 @@ export default async function SelectiePage() {
         ["Salaris per week", money(p.wage)],
         ["Match sharpness", pct10k(p.sharpness)],
         ...(r.stats && r.stats.minutes > 0 ? [["Dit seizoen", `${r.stats.minutes} min · ${r.stats.goals} goals · ${r.stats.assists} assists${r.stats.rating ? ` · gem. ${r.stats.rating.toFixed(2).replace(".", ",")}` : ""}`] as [string, string]] : []),
+        ...(training ? [["Trainingsfocus", `${training.focus}: ${training.why}`] as [string, string]] : []),
         ...(p.personality && p.personality.pressure <= 5 ? [["Let op", `Pressure ${p.personality.pressure}: presteert minder onder druk`] as [string, string]] : []),
+        ...(p.personality && p.personality.professionalism <= 5 ? [["Let op", `Professionalism ${p.personality.professionalism}: groeit trager en presteert minder`] as [string, string]] : []),
       ],
     };
   };

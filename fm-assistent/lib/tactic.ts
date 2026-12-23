@@ -151,7 +151,7 @@ export function familiarityAt(positions: Positions | undefined, code: string): n
   return positions?.[FAM_KEY[code] ?? code.toLowerCase()] ?? 0;
 }
 
-/** Fase waarin hij zijn positie niet kent (onder 15), bijvoorbeeld "met bal MR 8". Leeg als alles goed is. */
+/** Fase waarin hij zijn positie niet genoeg kent, bijvoorbeeld "met bal MR 8". Leeg als alles goed is. */
 export function phaseGap(positions: Positions | undefined, p: Pick<Plek, "ip" | "oop">): string | null {
   const gaps = [["met bal", p.ip], ["zonder bal", p.oop]]
     .map(([phase, code]) => ({ phase, code, fam: familiarityAt(positions, code) }))

@@ -6,7 +6,7 @@ import { attrLabel } from "@/lib/attributes";
 import { GROUP_LABEL, WEIGHTS, explain, rangeScore } from "@/lib/scoring";
 import { categoryAxes, countingAxes } from "@/lib/profile";
 import { PlayerRadar } from "../../graphics";
-import { HORIZON } from "@/lib/potential";
+import { HORIZON, ceilingCa } from "@/lib/potential";
 import { people } from "@/lib/people";
 import { loadScouted } from "@/lib/scouted";
 import { output } from "@/lib/output";
@@ -47,8 +47,9 @@ export default async function SpelerPage({ params }: PageProps<"/speler/[uid]">)
     points.push({ t: last.t + HORIZON * 365.25 * 864e5, expected: last.score! + top.l.future - top.l.now });
   }
 
-  const ratings = a?.rated.map((r) => r.stats).filter((s) => s && s.minutes >= 450 && s.rating != null).map((s) => s!.rating!) ?? [];
-  const lines = output(rated?.stats ?? null, best === "GK", ratings.length ? ratings.reduce((x, y) => x + y, 0) / ratings.length : null);
+  // Alleen tegenover spelers op dezelfde positie: FM geeft DM's en verdedigers structureel andere cijfers dan spitsen.
+  const ratings = a?.rated.filter((r) => r.p.uid !== uid && r.best?.group === best).map((r) => r.stats).filter((s) => s && s.minutes >= 450 && s.rating != null).map((s) => s!.rating!) ?? [];
+  const lines = output(rated?.stats ?? null, best === "GK", ratings.length >= 2 ? ratings.reduce((x, y) => x + y, 0) / ratings.length : null);
   const st = rated?.stats;
 
   return (
@@ -105,7 +106,7 @@ export default async function SpelerPage({ params }: PageProps<"/speler/[uid]">)
         <div className="flex flex-col gap-3 md:col-span-2 md:grid md:grid-cols-2 md:items-start">
           <Card
             title="Groei"
-            sub={rated ? `CA ${rated.p.ca ?? "–"}, verwacht ${rated.projectedCa ?? "–"} over ${HORIZON} jaar, PA ${rated.p.pa ?? "–"}` : "Volgens de sterren van je scouts"}
+            sub={rated ? `CA ${rated.p.ca ?? "–"}, verwacht ${rated.projectedCa ?? "–"} over ${HORIZON} jaar, ${rated.p.pa != null && rated.p.growth_tier && ceilingCa(rated.p.pa, rated.p.growth_tier) < rated.p.pa ? `plafond nu ${Math.max(rated.p.ca ?? 0, ceilingCa(rated.p.pa, rated.p.growth_tier))}, ` : ""}PA ${rated.p.pa ?? "–"}` : "Volgens de sterren van je scouts"}
           >
             {points.length > 1 ? (
               <>

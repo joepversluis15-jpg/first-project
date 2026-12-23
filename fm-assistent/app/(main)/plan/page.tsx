@@ -78,7 +78,7 @@ export default async function PlanPage() {
               <ul className="mt-1">
                 {tips.map((p) => (
                   <li key={p.uid} className="flex items-baseline gap-2 py-1 text-xs">
-                    <span>{p.name}</span><span className="text-[var(--text-muted)]">{p.age} · {money(p.wage)} p/w</span>
+                    <span>{p.name}</span><span className="text-[var(--text-muted)]">{p.age} · {money(p.wage)} p/w{(p.age === 29 || p.age === 30) && " · waarde zakt na zijn 30e"}</span>
                     <span className="ml-auto"><MoveButton plan={{ ...plan, out: [...out, p.uid] }} label="Weg" /></span>
                   </li>
                 ))}

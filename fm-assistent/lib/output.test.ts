@@ -17,5 +17,5 @@ test("goals against xG", () => {
 
 test("keepers on prevented goals, everybody on rating", () => {
   assert.deepEqual(output({ ...s, xg_prevented: -2.4 }, true, null), ["Liet 2,4 doelpunten meer door dan verwacht."]);
-  assert.deepEqual(output({ ...s, rating: 7.3 }, false, 7), ["Gemiddeld cijfer 7,30, boven het gemiddelde van je selectie (7,00)."]);
+  assert.deepEqual(output({ ...s, rating: 7.3 }, false, 7), ["Gemiddeld cijfer 7,30, boven je andere spelers op zijn positie (7,00)."]);
 });

@@ -91,7 +91,7 @@ export default async function CompetitiePage() {
         <Card
           className="xl:col-span-2"
           title={`Ranglijst op beste elf · ${compName}`}
-          sub="Elke club in jouw tactiek, met jouw rollen (positiekennis 15+). Verschil = verwacht doelsaldo per seizoen tegenover jouw elf; verschillen onder ~4 zijn ruis. Per linie: rood = beter dan jij, groen = slechter, vet = de beste."
+          sub="Elke club in jouw tactiek, met jouw rollen (positiekennis 12+). Verschil = verwacht doelsaldo per seizoen tegenover jouw elf; verschillen onder ~4 zijn ruis. Per linie: rood = beter dan jij, groen = slechter, vet = de beste."
         >
           <DataTable columns={columns} rows={rows} initialSort={{ key: "rank", dir: 1 }} />
         </Card>

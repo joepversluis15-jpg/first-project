@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blend, futureFromStars, futureScore, projectCa } from "./potential.ts";
+import { blend, ceilingCa, declineAge, futureFromStars, futureScore, projectCa, stuck } from "./potential.ts";
 
 test("growth follows age and never passes PA", () => {
   assert.equal(projectCa(100, 180, 17), 128); // 13 + 7,4 + 7,4
@@ -26,4 +26,29 @@ test("focus decides how much the future counts", () => {
   assert.equal(blend(14, 16, "nu"), 14);
   assert.ok(blend(14, 16, "balans") < blend(14, 16, "toekomst"));
   assert.equal(blend(14, null, "toekomst"), 14);
+});
+
+test("the hidden ceiling caps growth, but never takes CA away", () => {
+  assert.equal(ceilingCa(160, 3), 136);
+  assert.equal(ceilingCa(160, 0), 160);
+  assert.equal(ceilingCa(160, null), 160);
+  assert.equal(projectCa(130, 160, 18, 3), 136);
+  assert.equal(projectCa(140, 160, 18, 3), 140);
+  assert.ok(futureScore(13, 130, 160, 18, { tier: 3 }) < futureScore(13, 130, 160, 18));
+  assert.equal(stuck(135, 160, 3), true);
+  assert.equal(stuck(120, 160, 3), false);
+  assert.equal(stuck(160, 160, 5), false); // gewoon volgroeid
+  assert.equal(stuck(158, 160, 3), false); // boven het plafond en bijna op PA: niets te winnen
+});
+
+test("character decides when the body declines", () => {
+  const c = { professionalism: 12, ambition: 12, determination: 12, injury_proneness: 5, strength: 12 };
+  assert.equal(declineAge(c), 31);
+  assert.equal(declineAge({ ...c, professionalism: 16 }), 32);
+  assert.equal(declineAge({ ...c, ambition: 4 }), 29);
+  assert.equal(declineAge({ ...c, injury_proneness: 15 }), 30);
+  assert.equal(declineAge({ ...c, strength: 18 }), 32);
+  assert.equal(declineAge(c, true), 32);
+  assert.equal(declineAge(null), 31);
+  assert.ok(futureScore(15, 145, 145, 30, { declineFrom: 32 }) > futureScore(15, 145, 145, 30, { declineFrom: 30 }));
 });

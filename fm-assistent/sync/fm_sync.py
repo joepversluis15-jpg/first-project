@@ -35,6 +35,7 @@ from dotenv import load_dotenv
 
 warnings.simplefilter("ignore")  # fmsave waarschuwt per tabel over de FM27-build; dat staat in de log
 import fmsave  # noqa: E402
+from fmsave.readers import players as fmsave_players  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 load_dotenv(HERE / ".env")
@@ -58,7 +59,7 @@ ATTRS = [
 ]
 POSITIONS = ["gk", "dl", "dc", "dr", "dm", "ml", "mc", "mr", "aml", "amc", "amr", "stc", "wbl", "wbr"]
 LIGHT_DROP = {
-    "ca", "pa", "positions", "attributes", "personality", "left_foot", "right_foot",
+    "ca", "pa", "growth_tier", "positions", "attributes", "personality", "left_foot", "right_foot",
     "sharpness", "condition", "height_cm", "team_slot", "squad_status", "loan_parent_club_uid",
 }
 PERSONALITY = ["adaptability", "ambition", "loyalty", "pressure", "professionalism", "sportsmanship", "temperament", "controversy"]
@@ -82,6 +83,45 @@ def save_id_for(path: Path) -> str:
 
 
 # ---------------------------------------------------------------- uitlezen
+
+TIER_OFFSET = 7  # aantal bytes na het begin van CA; bron: caiograco, FM-Arena thread 115
+
+
+@contextmanager
+def growth_tiers():
+    """Vangt per speler het verborgen groeiplafond (1-5, 0 = nog niet bepaald) op terwijl fmsave de spelers leest.
+
+    fmsave kent dit veld nog niet. Verandert er iets in fmsave, dan blijft het leeg en gaat de sync gewoon door."""
+    tiers: dict[int, int] = {}
+    decoder = getattr(fmsave_players, "PlayerDecoder", None)
+    original = getattr(decoder, "decode", None)
+    if original is None:
+        yield tiers
+        return
+
+    def decode(self, game_db, record_offset, *args, **kwargs):
+        result = original(self, game_db, record_offset, *args, **kwargs)
+        try:
+            tiers[result[0].uid] = game_db[record_offset + self.layout.current_ability_offset + TIER_OFFSET]
+        except Exception:  # noqa: BLE001 -- een extraatje mag het lezen nooit laten mislukken
+            pass
+        return result
+
+    decoder.decode = decode
+    try:
+        yield tiers
+    finally:
+        decoder.decode = original
+
+
+def trusted(tiers: dict[int, int]) -> dict[int, int]:
+    """Alleen gebruiken als de waarden eruitzien als een plafond: na een update van FM kan het veld verschuiven."""
+    values = list(tiers.values())
+    if not values or max(values) > 5 or len(set(values) - {0}) < 5:
+        if values:
+            log("  Groeiplafond niet herkend in deze save; overgeslagen")
+        return {}
+    return tiers
 
 def iso(d: date | None) -> str | None:
     return d.isoformat() if d else None
@@ -282,8 +322,12 @@ def extract(path: Path) -> dict:
         # speler te koppelen; hun echte attributen gaan bewust niet mee.
         comp_clubs = {r["club_uid"] for comp in competitions for r in comp["standings"]}
 
+        with growth_tiers() as raw_tiers:
+            all_players = s.players()
+        tiers = trusted(raw_tiers)
+
         players = []
-        for p in s.players():
+        for p in all_players:
             club = clubs.get(p.club_uid) if p.club_uid is not None else None
             if club is not None and not is_men(club):
                 continue
@@ -305,6 +349,7 @@ def extract(path: Path) -> dict:
                 "detailed": detailed,
                 "ca": p.ability.current if detailed else None,
                 "pa": p.ability.potential if detailed else None,
+                "growth_tier": tiers.get(p.uid) or None if own else None,  # nooit van andere clubs
                 "reputation_current": p.reputation.current,
                 "reputation_world": p.reputation.world,
                 "natural_positions": list(p.natural_positions),

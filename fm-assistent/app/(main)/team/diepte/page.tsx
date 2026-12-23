@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { activeSave, analyze, pctOn, type Analysis, type Player, type SlotComparison } from "@/lib/fm";
-import { bestEleven, eligibleFamiliarity, ownScore, retrainScore, MIN_FAMILIARITY } from "@/lib/scoring";
+import { bestEleven, eligibleFamiliarity, ownScore, retrainScore, MIN_FAMILIARITY, RETRAIN_MAX_AGE } from "@/lib/scoring";
 import { busiest, byLoss, injuryTest, places, seasonEnd, type Cover } from "@/lib/depth";
 import { nl, shortDate } from "@/lib/format";
 import { Card, Score, Stats, chip, pctColor } from "../../ui";
@@ -134,10 +134,10 @@ function SpotDepth({ a, c, covers, players, close }: { a: Analysis; c: Cover<Pla
     .flatMap((p) => { const s = ownScore(p, plek); return s == null ? [] : [{ p, s }]; })
     .sort((x, y) => Number(y.p.uid === c.starter?.uid) - Number(x.p.uid === c.starter?.uid) || y.s - x.s)
     .slice(0, 7);
-  // Omscholen is pas een idee als hij de positie al een beetje kent (5+), niet in de elf staat en duidelijk beter wordt dan de beste vrije reserve hier.
+  // Omscholen is pas een idee als hij jong genoeg is en de positie al een beetje kent (5+), niet in de elf staat en duidelijk beter wordt dan de beste vrije reserve hier.
   const free = Math.max(0, ...list.filter((x) => !starts.has(x.p.uid)).map((x) => x.s));
   const retrain = players
-    .filter((p) => !starts.has(p.uid) && !p.on_loan)
+    .filter((p) => !starts.has(p.uid) && !p.on_loan && (p.age ?? 99) <= RETRAIN_MAX_AGE)
     .flatMap((p) => { const r = retrainScore(p, plek); return r && r.familiarity >= 5 && r.score > free + 0.3 ? [{ p, ...r }] : []; })
     .sort((x, y) => y.score - x.score)[0];
   return (
@@ -159,7 +159,7 @@ function SpotDepth({ a, c, covers, players, close }: { a: Analysis; c: Cover<Pla
       {list.length > 0 && <Ladder list={list} c={comparison} note={(uid) => (uid === c.starter?.uid ? "basis" : starts.has(uid) ? `basis als ${label(starts.get(uid)!)}` : null)} />}
       {retrain && (
         <p className="mt-3 text-xs text-[var(--text-secondary)]">
-          Idee: <Link href={`/speler/${retrain.p.uid}`} className="font-medium text-[var(--text-primary)] hover:underline">{retrain.p.name}</Link> omscholen. Kent de positie nog niet ({retrain.familiarity} van 20), maar zou {nl(retrain.score, 1)} scoren als hij haar volledig leert.
+          Idee: <Link href={`/speler/${retrain.p.uid}`} className="font-medium text-[var(--text-primary)] hover:underline">{retrain.p.name}</Link> omscholen. Kent de positie nog niet ({retrain.familiarity} van 20), maar zou {nl(retrain.score, 1)} scoren als hij haar leert. Hij is {retrain.p.age}: {(retrain.p.age ?? 0) <= 19 ? "op die leeftijd gaat dat vlot" : "tot 19 jaar gaat dat vlot, daarna steeds trager"}.
         </p>
       )}
       <Link href={`/scouting?rol=${encodeURIComponent(a.roles.find((r) => r.plekken.includes(plek))!.key)}`} className="btn-primary mt-3">Gescoute spelers voor deze plek</Link>
