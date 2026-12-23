@@ -15,7 +15,7 @@ const cost = (loss: number | null) => (loss == null ? "leeg" : loss < 0.05 ? "0"
 export default async function DieptePage({ searchParams }: PageProps<"/team/diepte">) {
   const save = (await activeSave())!;
   const a = await analyze(save);
-  if (!a) return <Card>Geen competitiedata gevonden in deze save.</Card>;
+  if (!a) return <Card>Geen competitiedata gevonden. Klik op Sync om je save opnieuw in te lezen.</Card>;
   const sp = await searchParams;
   const next = sp.wanneer === "volgend";
   const end = seasonEnd(save.in_game_date ?? new Date().toISOString().slice(0, 10));

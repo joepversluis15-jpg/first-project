@@ -15,7 +15,7 @@ const KEYS = [...new Set(Object.values(WEIGHTS).flatMap((w) => Object.keys(w)))]
 export default async function ScoutingPage({ searchParams }: PageProps<"/scouting">) {
   const save = (await activeSave())!;
   const [a, scouted, sp] = await Promise.all([analyze(save), loadScouted(save), searchParams]);
-  if (!a) return <Card>Geen competitiedata gevonden in deze save.</Card>;
+  if (!a) return <Card>Geen competitiedata gevonden. Klik op Sync om je save opnieuw in te lezen.</Card>;
 
   const cards = scouted.map((s): CardData => {
     const price = priceOf(s);

@@ -17,6 +17,7 @@ games-map. Instellingen staan in .env naast dit bestand (zie .env.example).
 from __future__ import annotations
 
 import json
+import msvcrt
 import os
 import re
 import shutil
@@ -25,6 +26,7 @@ import tempfile
 import time
 import uuid
 import warnings
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -380,8 +382,25 @@ class Supabase:
     def update(self, table: str, match: dict, values: dict) -> None:
         self._check(self.http.patch(f"/{table}", params={k: f"eq.{v}" for k, v in match.items()}, json=values, headers={"Prefer": "return=minimal"}))
 
+    def count(self, table: str, sync_id: str) -> int:
+        r = self._check(self.http.head(f"/{table}", params={"sync_id": f"eq.{sync_id}"}, headers={"Prefer": "count=exact"}))
+        return int(r.headers["content-range"].split("/")[-1])
+
     def delete_other_syncs(self, table: str, save_id: str, keep: str) -> None:
         self._check(self.http.delete(f"/{table}", params={"save_id": f"eq.{save_id}", "sync_id": f"neq.{keep}"}))
+
+
+def clean_up(db: Supabase, table: str, save_id: str, keep: str) -> None:
+    """Oude syncs weggooien. Supabase kapt dit soms af na een paar seconden; een tweede poging lukt dan meestal. Zo niet,
+    dan ruimt de volgende sync het op: de nieuwe data staat er al en de site leest alleen die."""
+    for attempt in range(3):
+        try:
+            return db.delete_other_syncs(table, save_id, keep)
+        except (RuntimeError, httpx.HTTPError) as e:
+            if attempt == 2:
+                log(f"  Oude data in {table} niet opgeruimd, volgende keer opnieuw: {e}")
+            else:
+                time.sleep(1)
 
 
 def upload(db: Supabase, save_id: str, data: dict) -> int:
@@ -401,9 +420,13 @@ def upload(db: Supabase, save_id: str, data: dict) -> int:
     db.insert("fm_club_state", [{**tag, **data["state"]}])
 
     # Pas omschakelen als alles binnen is: de site leest alleen de huidige sync.
+    expected = {"fm_clubs": len(data["clubs"]), "fm_competitions": len(data["competitions"]), "fm_players": len(data["players"]), "fm_club_state": 1}
+    for table, n in expected.items():
+        if (got := db.count(table, sync_id)) != n:
+            raise RuntimeError(f"Upload onvolledig: {table} heeft {got} van {n} rijen. De vorige sync blijft staan.")
     db.update("fm_saves", {"id": save_id}, {"current_sync_id": sync_id, "synced_at": datetime.now(timezone.utc).isoformat()})
     for table in ("fm_players", "fm_competitions", "fm_clubs", "fm_club_state"):
-        db.delete_other_syncs(table, save_id, sync_id)
+        clean_up(db, table, save_id, sync_id)
     db.update("fm_sync_runs", {"id": sync_id}, {
         "ok": True, "finished_at": datetime.now(timezone.utc).isoformat(),
         "player_count": len(data["players"]), "read_seconds": data["seconds"],
@@ -440,7 +463,55 @@ def write_history(db: Supabase, save_id: str, data: dict) -> int:
     return len(rows)
 
 
+LOCK = Path(tempfile.gettempdir()) / "fm-assistent-sync.lock"
+DONE = Path(tempfile.gettempdir()) / "fm-assistent-sync.json"
+
+
+@contextmanager
+def only_one(lock: Path | None = None):
+    """Eén sync tegelijk op deze pc, ook tussen de achtergrondsync en de knop in de site: elke sync ruimt aan het eind
+    alle andere data van die save op, dus ook een halve upload van een ander. Geeft True als er gewacht moest worden.
+    Windows laat het slot vanzelf los als het programma stopt."""
+    waited = False
+    with open(lock or LOCK, "a+b") as f:
+        while True:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if not waited:
+                    log("Er loopt al een sync; wachten tot die klaar is")
+                waited = True
+                time.sleep(0.5)
+        try:
+            yield waited
+        finally:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def last_done() -> dict:
+    """Per save de bestandstijd van de laatst gelukte sync."""
+    try:
+        return json.loads(DONE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def sync_file(path: Path, db: Supabase | None) -> None:
+    if db is None:
+        return read_and_upload(path, None)
+    with only_one() as waited:
+        mtime = path.stat().st_mtime
+        if waited and last_done().get(str(path)) == mtime:
+            log(f"{path.name} is net al bijgewerkt")
+            return
+        read_and_upload(path, db)
+        DONE.write_text(json.dumps({**last_done(), str(path): mtime}), encoding="utf-8")
+
+
+def read_and_upload(path: Path, db: Supabase | None) -> None:
     """Kopieert de save naar een tijdelijke map, leest hem en uploadt."""
     log(f"Lezen: {path.name}")
     with tempfile.TemporaryDirectory(prefix="fm-sync-") as tmp:

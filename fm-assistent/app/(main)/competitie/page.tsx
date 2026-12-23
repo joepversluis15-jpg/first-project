@@ -8,7 +8,7 @@ import { DataTable, type Column, type Row } from "../data-table";
 export default async function CompetitiePage() {
   const save = (await activeSave())!;
   const a = await analyze(save);
-  if (!a) return <Card>Geen competitiedata gevonden in deze save.</Card>;
+  if (!a) return <Card>Geen competitiedata gevonden. Klik op Sync om je save opnieuw in te lezen.</Card>;
   const compName = competitionName(a.competition.competition_id);
   const own = a.own;
 

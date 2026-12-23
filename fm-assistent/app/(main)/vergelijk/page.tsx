@@ -14,7 +14,7 @@ import { Pick } from "./pick";
 export default async function VergelijkPage({ searchParams }: PageProps<"/vergelijk">) {
   const save = (await activeSave())!;
   const [a, scouted, sp] = await Promise.all([analyze(save), loadScouted(save), searchParams]);
-  if (!a) return <Card>Geen competitiedata gevonden in deze save.</Card>;
+  if (!a) return <Card>Geen competitiedata gevonden. Klik op Sync om je save opnieuw in te lezen.</Card>;
   const all = people(a, scouted);
   const everyone = [...all.own, ...all.scouted];
   const find = (x: unknown) => everyone.find((p) => String(p.uid) === x) ?? null;

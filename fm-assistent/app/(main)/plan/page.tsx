@@ -10,7 +10,7 @@ import { AddSelect, MoveButton } from "./edit";
 export default async function PlanPage() {
   const save = (await activeSave())!;
   const [a, scouted] = await Promise.all([analyze(save), loadScouted(save)]);
-  if (!a) return <Card>Geen competitiedata gevonden in deze save.</Card>;
+  if (!a) return <Card>Geen competitiedata gevonden. Klik op Sync om je save opnieuw in te lezen.</Card>;
 
   const own = planOwn(a);
   // Zelfde uitgangspunt als het Teamscherm: je beste elf van nu.

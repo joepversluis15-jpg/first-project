@@ -17,7 +17,7 @@ type View = "jouw" | "beste" | "later";
 export default async function TeamPage({ searchParams }: PageProps<"/team">) {
   const save = (await activeSave())!;
   const a = await analyze(save);
-  if (!a) return <Card>Geen competitiedata gevonden in deze save.</Card>;
+  if (!a) return <Card>Geen competitiedata gevonden. Klik op Sync om je save opnieuw in te lezen.</Card>;
   const sp = await searchParams;
   const view: View = sp.elf === "later" ? "later" : sp.elf === "beste" || !a.lineup ? "beste" : "jouw";
   const phase: Phase = sp.fase === "zonder" ? "zonder" : "met";

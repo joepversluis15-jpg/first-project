@@ -10,7 +10,7 @@ import { Players, type PlayerRow, type RoleScore } from "./players";
 export default async function SelectiePage() {
   const save = (await activeSave())!;
   const a = await analyze(save);
-  if (!a) return <Card>Geen competitiedata gevonden in deze save.</Card>;
+  if (!a) return <Card>Geen competitiedata gevonden. Klik op Sync om je save opnieuw in te lezen.</Card>;
   const focus = focusOf(save);
   const lineup = new Map((a.lineup ?? a.own.xi).map((x, i) => [x.player?.uid, a.plekken[i].label]));
 
