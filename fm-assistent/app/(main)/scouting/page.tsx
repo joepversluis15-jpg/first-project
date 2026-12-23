@@ -22,16 +22,14 @@ export default async function ScoutingPage({ searchParams }: PageProps<"/scoutin
     return {
       id: s.id, uid: s.player_uid, name: s.name, age: s.currentAge, club: s.club, positions: s.codes.join(", "),
       caStars: s.ca_stars, paStars: s.pa_stars, shortlist: s.shortlist, note: s.my_note ?? "",
-      price: price.text, amount: price.amount, seen: s.updated_at,
+      price: price.text, amount: price.amount, wage: s.info?.wage != null ? money(s.info.wage) : s.wage_text, wageAmount: s.info?.wage ?? null, contractEnd: s.info?.contract_end ?? null, seen: s.updated_at,
       ratings: rateScout(s, a).map((r) => ({
         key: r.role.key, label: r.role.label, now: r.now, low: r.low, high: r.high, future: r.future, total: r.total, pct: r.pct,
         futurePct: r.future == null ? null : pctOn(a.comparisons.find((c) => c.plek === r.role.plekken[0])!, r.future),
         coverage: r.coverage, verdict: r.verdict, starter: r.starter?.name ?? null, starterUid: r.starter?.uid ?? null, goals: r.goals, missing: r.missing, reasons: r.reasons.slice(0, 5),
       })),
       facts: [
-        ["Vraagprijs of waarde", price.text ?? "onbekend"],
-        ["Salaris per week", s.info?.wage != null ? money(s.info.wage) : s.wage_text ?? "onbekend"],
-        ["Contract tot", s.info?.contract_end ? shortDate(s.info.contract_end) : s.contract_text ?? "onbekend"],
+        ...(s.info?.contract_end ? [] : [["Contract tot", s.contract_text ?? "onbekend"] as [string, string]]),
         ...(s.recommendation ? [["Advies scout", s.recommendation] as [string, string]] : []),
         ["Bijgewerkt", shortDate(s.updated_at.slice(0, 10))],
       ],
@@ -40,12 +38,14 @@ export default async function ScoutingPage({ searchParams }: PageProps<"/scoutin
   });
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="seg self-start">
-        <Link href="/scouting" className={chip(true)}>Gescoute spelers</Link>
-        <Link href="/plan" className={chip(false)}>Transferplan</Link>
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="seg">
+          <Link href="/scouting" className={chip(true)}>Gescoute spelers</Link>
+          <Link href="/plan" className={chip(false)}>Transferplan</Link>
+        </div>
+        <div className="min-w-[20rem] flex-1"><Upload keys={KEYS.map((k) => ({ key: k, label: attrLabel(k) }))} /></div>
       </div>
-      <Upload keys={KEYS.map((k) => ({ key: k, label: attrLabel(k) }))} />
       <Cards
         key={typeof sp.rol === "string" ? sp.rol : ""}
         cards={cards}

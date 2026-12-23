@@ -66,7 +66,7 @@ export default async function CompetitiePage() {
   }));
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
         <SettingSelect
           label="Vergelijk met"
@@ -80,23 +80,22 @@ export default async function CompetitiePage() {
       </div>
       <Stats
         items={[
-          { label: "Plek op selectiesterkte", value: `${a.ownRank}e`, note: `van ${a.clubs.length} in de ${compName} (${a.competitionReason})` },
-          { label: "Verschil met de middenmoot", value: signed(own.strength - median.strength), note: `doelsaldo/seizoen t.o.v. ${median.name}` },
-          { label: "Verschil met nummer 7", value: seventh ? signed(own.strength - seventh.strength) : "–", note: seventh ? `doelsaldo/seizoen t.o.v. ${seventh.name}` : "" },
-          { label: "Gemiddelde positiescore", value: nl(own.avgScore, 1), note: `beste club: ${nl(a.clubs[0].avgScore, 1)}` },
+          { icon: "beker", label: "Plek op selectiesterkte", value: `${a.ownRank}e`, note: `van ${a.clubs.length} in de ${compName}` },
+          { icon: "groei", label: "Verschil met de middenmoot", value: signed(own.strength - median.strength), note: `t.o.v. ${median.name}` },
+          { icon: "schild", label: "Verschil met nummer 7", value: seventh ? signed(own.strength - seventh.strength) : "–", note: seventh ? `t.o.v. ${seventh.name}` : "" },
+          { icon: "ster", label: "Gemiddelde positiescore", value: nl(own.avgScore, 1), note: `beste club: ${nl(a.clubs[0].avgScore, 1)}` },
         ]}
       />
 
-      <div className="grid gap-3 xl:grid-cols-3">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <Card
-          className="xl:col-span-2"
           title={`Ranglijst op beste elf · ${compName}`}
           sub="Elke club in jouw tactiek, met jouw rollen (positiekennis 12+). Verschil = verwacht doelsaldo per seizoen tegenover jouw elf; verschillen onder ~4 zijn ruis. Per linie: rood = beter dan jij, groen = slechter, vet = de beste."
         >
           <DataTable columns={columns} rows={rows} initialSort={{ key: "rank", dir: 1 }} />
         </Card>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           <Card title="Per linie" sub="Je starters tegenover de competitie en de top 7. Doelsaldo = hoeveel je per seizoen achterloopt (−) of voorloopt (+) op de top 7.">
             <Table>
               <thead>

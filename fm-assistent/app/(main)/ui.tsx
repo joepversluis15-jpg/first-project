@@ -2,6 +2,22 @@ import { nl, signed } from "@/lib/format";
 import { attrLabel } from "@/lib/attributes";
 import type { Reason } from "@/lib/scoring";
 
+const ICONS = {
+  team: "M3 4.5h18v15H3zM12 4.5v15M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6",
+  selectie: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c.4-3.6 3-5.5 6.5-5.5s6.100 1.900 6.500 5.500M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.900c2 .7 3.200 2.500 3.500 5.100",
+  zoek: "M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13M15.500 15.500 21 21",
+  beker: "M7 4h10v5a5 5 0 0 1-10 0zM7 5.500H3.500c0 3 1.200 4.700 3.800 5M17 5.500h3.500c0 3-1.200 4.700-3.800 5M12 14v3.500M8 20.500h8M9.500 17.500h5v3h-5z",
+  groei: "M3.500 17 9.500 11l4 4 7-7.500M15.500 7.500h5v5",
+  ster: "m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z",
+  schild: "M12 3.500 19.500 6v5.500c0 4.500-3 7.500-7.500 9-4.500-1.500-7.500-4.500-7.500-9V6z",
+  let: "M12 4 21.500 20h-19zM12 10v4.500M12 17.200v.1",
+} as const;
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name }: { name: IconName }) {
+  return <svg viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
+}
+
 export function Card({ title, sub, children, className = "", right }: {
   title?: React.ReactNode; sub?: React.ReactNode; children: React.ReactNode; className?: string; right?: React.ReactNode;
 }) {
@@ -13,8 +29,8 @@ export function Card({ title, sub, children, className = "", right }: {
           {right}
         </div>
       )}
-      <div className="p-4">
-        {sub && <p className="mb-3 text-xs text-[var(--text-muted)]">{sub}</p>}
+      <div className="px-4 py-2.5">
+        {sub && <p className="mb-2 text-xs text-[var(--text-muted)]">{sub}</p>}
         {children}
       </div>
     </section>
@@ -22,14 +38,19 @@ export function Card({ title, sub, children, className = "", right }: {
 }
 
 /** Kerncijfers als een rij kaarten. */
-export function Stats({ items }: { items: { label: string; value: React.ReactNode; note?: React.ReactNode }[] }) {
+export function Stats({ items }: { items: { label: string; value: React.ReactNode; note?: React.ReactNode; icon?: IconName }[] }) {
   return (
     <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
       {items.map((s) => (
-        <div key={s.label} className="card min-w-0 px-4 py-3">
+        <div key={s.label} className="card flex min-w-0 items-center gap-3 px-3 py-2">
+          {s.icon && <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-[var(--tint)] text-[var(--accent)]"><Icon name={s.icon} /></span>}
+          <div className="min-w-0 flex-1">
           <div className="eyebrow truncate">{s.label}</div>
-          <div className="display tabular mt-0.5 text-[32px] font-semibold leading-none">{s.value}</div>
-          {s.note && <div className="mt-1 truncate text-xs text-[var(--text-muted)]" title={typeof s.note === "string" ? s.note : undefined}>{s.note}</div>}
+          <div className="flex items-baseline gap-2">
+            <div className="display tabular shrink-0 text-[21px] font-semibold leading-tight">{s.value}</div>
+            {s.note && <div className="min-w-0 truncate text-xs text-[var(--text-muted)]" title={typeof s.note === "string" ? s.note : undefined}>{s.note}</div>}
+          </div>
+          </div>
         </div>
       ))}
     </div>
@@ -44,7 +65,7 @@ export function Score({ value, pct, big }: { value: number | null | undefined; p
   const strong = !big && pct != null && (pct >= 75 || pct <= 25);
   return (
     <span
-      className={`display tabular text-[1.2em] leading-none font-semibold ${big ? "text-2xl" : ""} ${strong ? "pill" : ""}`}
+      className={`display tabular text-[1.05em] leading-none font-semibold ${big ? "text-2xl" : ""} ${strong ? "pill" : ""}`}
       style={pct === undefined ? undefined : { color: pctColor(pct), background: strong ? `color-mix(in srgb, ${pctColor(pct)} 14%, transparent)` : undefined }}
       title={pct != null ? `Beter dan ${pct}% van de basisspelers op deze positie in je competitie` : undefined}
     >
@@ -54,20 +75,20 @@ export function Score({ value, pct, big }: { value: number | null | undefined; p
 }
 
 /** Score in een ring. De ring vult zich met het deel van de basisspelers in je competitie dat hij achter zich laat. */
-export function Ring({ value, pct, label, hint }: { value: number | null | undefined; pct: number | null | undefined; label: string; hint?: string }) {
+export function Ring({ value, pct, label, hint, small }: { value: number | null | undefined; pct: number | null | undefined; label: string; hint?: string; small?: boolean }) {
   const known = value != null && !Number.isNaN(value);
   const color = pct == null ? "var(--text-muted)" : pct >= 75 ? "var(--good)" : pct <= 25 ? "var(--critical)" : "var(--accent)";
   return (
-    <div className="flex w-[4.5rem] flex-col items-center gap-1" title={known ? (pct != null ? `Beter dan ${pct}% van de basisspelers op deze positie in je competitie` : undefined) : hint}>
+    <div className={`flex ${small ? "w-[3.4rem]" : "w-[4.5rem]"} flex-col items-center gap-1`} title={known ? (pct != null ? `Beter dan ${pct}% van de basisspelers op deze positie in je competitie` : undefined) : hint}>
       <dt className="order-2 whitespace-nowrap text-[11px] text-[var(--text-muted)]">{label}</dt>
-      <dd className="relative grid size-16 place-items-center">
+      <dd className={`relative grid place-items-center ${small ? "size-11" : "size-16"}`}>
         <svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90 overflow-visible" aria-hidden="true">
-          <circle cx="32" cy="32" r="28" fill="none" stroke="rgb(255 255 255 / 0.09)" strokeWidth="5" strokeDasharray={known ? undefined : "3 5"} />
+          <circle cx="32" cy="32" r="28" fill="none" stroke="var(--track)" strokeWidth="5" strokeDasharray={known ? undefined : "3 5"} />
           {known && pct != null && pct > 0 && (
-            <circle cx="32" cy="32" r="28" fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" pathLength={100} strokeDasharray={`${pct} 100`} style={{ filter: `drop-shadow(0 0 4px ${color})` }} />
+            <circle cx="32" cy="32" r="28" fill="none" stroke={color} strokeWidth="5" strokeLinecap="round" pathLength={100} strokeDasharray={`${pct} 100`} />
           )}
         </svg>
-        <span className={`display tabular text-[22px] font-semibold ${known ? "" : "text-[var(--text-muted)]"}`}>{known ? nl(value, 1) : "?"}</span>
+        <span className={`display tabular font-semibold ${small ? "text-[14px]" : "text-[19px]"} ${known ? "" : "text-[var(--text-muted)]"}`}>{known ? nl(value, 1) : "?"}</span>
       </dd>
     </div>
   );
@@ -101,10 +122,10 @@ export function Reasons({ reasons, max = 4 }: { reasons: Reason[]; max?: number 
         return (
           <li key={r.key} className="grid grid-cols-[6.5rem_1.75rem_1fr_2.25rem] items-center gap-2" title={`Gemiddelde basisspeler: ${nl(r.norm, 1)}. Verschil in doelsaldo per seizoen: ${signed(r.goals)}`}>
             <span className="truncate">{attrLabel(r.key)}</span>
-            <span className="display tabular text-right text-[15px] font-semibold leading-none">{nl(r.value, Number.isInteger(r.value) ? 0 : 1)}</span>
+            <span className="display tabular text-right text-[13px] font-semibold leading-none">{nl(r.value, Number.isInteger(r.value) ? 0 : 1)}</span>
             {/* Vanaf het midden: rechts beter dan de gemiddelde basisspeler, links slechter. Vol is 2 doelpunten per seizoen. */}
-            <span className="relative h-2 rounded-full bg-white/[0.06]">
-              <span className="absolute -inset-y-0.5 left-1/2 w-px bg-white/30" />
+            <span className="relative h-2 rounded-full bg-[var(--track)]">
+              <span className="absolute -inset-y-0.5 left-1/2 w-px bg-[var(--track-line)]" />
               <span className="absolute inset-y-0 rounded-full" style={{ background: good ? "var(--good)" : "var(--critical)", width: `${Math.min(1, Math.abs(r.goals) / 2) * 50}%`, [good ? "left" : "right"]: "50%" }} />
             </span>
             <span className="tabular text-right font-medium" style={{ color: good ? "var(--good)" : "var(--critical)" }}>{signed(r.goals)}</span>

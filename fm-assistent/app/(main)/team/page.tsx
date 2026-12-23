@@ -51,17 +51,17 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
   const unsure = a.plekken.filter((p) => p.roleSource === "gepubliceerd" || p.roleSource === "onbekend");
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <TeamTabs on="elf" />
       <Stats
         items={[
-          { label: "Jouw beste elf", value: <>{a.ownRank}e <span className="text-base font-normal text-[var(--text-secondary)]">van {a.clubs.length}</span></>, note: `in de ${compName}` },
+          { icon: "beker", label: "Jouw beste elf", value: <>{a.ownRank}e <span className="text-base font-normal text-[var(--text-secondary)]">van {a.clubs.length}</span></>, note: `in de ${compName}` },
           ...(a.lineup ? [{
-            label: "Nog te winnen",
+            icon: "groei" as const, label: "Nog te winnen",
             value: left > 1 ? <>{nl(left, 0)} <span className="text-base font-normal text-[var(--text-secondary)]">goals per seizoen</span></> : "Niets",
             note: left > 1 ? "als je je beste elf opstelt" : "je opstelling is vrijwel je beste elf",
           }] : []),
-          { label: "Gemiddelde score", value: nl(avg(a.own.xi), 1), note: `beste elf, over ${HORIZON} jaar ${nl(avg(a.futureXi), 1)}` },
+          { icon: "ster", label: "Gemiddelde score", value: nl(avg(a.own.xi), 1), note: `beste elf, over ${HORIZON} jaar ${nl(avg(a.futureXi), 1)}` },
         ]}
       />
 
@@ -132,13 +132,13 @@ function SpotList({ title, items, a, href, good }: { title: string; items: Item[
           const why = reasonsFor(a, it).filter((r) => (good ? r.goals > 0.15 : r.goals < -0.15)).slice(0, 2);
           return (
             <li key={it.c.plek.n}>
-              <Link href={href(it.c.plek.n)} scroll={false} className="tile flex items-center gap-3 px-3 py-2">
-                <span className="display w-[4.5rem] shrink-0 text-[17px] font-semibold leading-tight">{it.c.plek.label}</span>
+              <Link href={href(it.c.plek.n)} scroll={false} className="tile flex items-center gap-3 px-3 py-1.5">
+                <span className="display w-[4.8rem] shrink-0 text-[13px] font-semibold leading-tight">{it.c.plek.label}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{it.x.player?.name ?? "Niemand met genoeg positiekennis"}</span>
                   {why.length > 0 && (
-                    <span className="block text-xs text-[var(--text-secondary)]">
-                      {why.map((r) => `${attrLabel(r.key)} ${nl(r.value)} (gemiddeld ${nl(r.norm)})`).join(", ")}
+                    <span className="block truncate text-xs text-[var(--text-secondary)]">
+                      {why.map((r) => `${attrLabel(r.key)} ${nl(r.value)} (gem. ${nl(r.norm)})`).join(", ")}
                     </span>
                   )}
                 </span>

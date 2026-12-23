@@ -154,7 +154,7 @@ export function DataTable({
           </thead>
           <tbody>
             {shown.map((r) => (
-              <tr key={r.id} className={r.highlight ? "font-medium [&>td]:bg-[#6b57e6]/25" : undefined}>
+              <tr key={r.id} className={r.highlight ? "font-medium [&>td]:bg-[var(--tint)]" : undefined}>
                 {columns.map((c) => (
                   <td key={c.key} className={c.num ? "num" : undefined}>{nodeOf(r.cells[c.key])}</td>
                 ))}

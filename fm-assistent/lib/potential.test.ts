@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blend, ceilingCa, declineAge, futureFromStars, futureScore, projectCa, stuck } from "./potential.ts";
+import { blend, ceilingCa, declineAge, futureFromStars, futureScore, growthNote, projectCa, stuck } from "./potential.ts";
 
 test("growth follows age and never passes PA", () => {
   assert.equal(projectCa(100, 180, 17), 128); // 13 + 7,4 + 7,4
@@ -51,4 +51,15 @@ test("character decides when the body declines", () => {
   assert.equal(declineAge(c, true), 32);
   assert.equal(declineAge(null), 31);
   assert.ok(futureScore(15, 145, 145, 30, { declineFrom: 32 }) > futureScore(15, 145, 145, 30, { declineFrom: 30 }));
+});
+
+test("growth in plain words", () => {
+  const p = { ca: 159, pa: 168, ceiling: 159, expected: 159, loan: false };
+  assert.equal(growthNote(p).short, "zit nu vast");
+  assert.match(growthNote(p).text, /nieuw contract/);
+  assert.doesNotMatch(growthNote({ ...p, loan: true }).text, /nieuw contract/);
+  assert.equal(growthNote({ ...p, ca: 145, pa: 145, ceiling: 145, expected: 145 }).short, "uitgegroeid");
+  assert.equal(growthNote({ ...p, ca: 125, pa: 140, ceiling: 140, expected: 125 }).short, "groeit nauwelijks nog");
+  assert.equal(growthNote({ ...p, ca: 110, pa: 164, ceiling: 155, expected: 130 }).short, "+20 in 3 jaar");
+  assert.match(growthNote({ ...p, ca: 110, pa: 164, ceiling: 155, expected: 130 }).text, /stopt hij bij 155/);
 });

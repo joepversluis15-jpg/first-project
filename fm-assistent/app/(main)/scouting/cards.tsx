@@ -5,7 +5,7 @@ import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
 import type { Reason } from "@/lib/scoring";
 import type { Verdict } from "@/lib/verdict";
 import { nl, signed } from "@/lib/format";
-import { Reasons, Ring, Score, Swap, button, chip } from "../ui";
+import { Reasons, Score, button, chip } from "../ui";
 import { deleteScouted, restoreScouted, updateScouted } from "./actions";
 
 export type CardRating = {
@@ -14,15 +14,15 @@ export type CardRating = {
 };
 export type CardData = {
   id: string; uid: number | null; name: string; age: number | null; club: string | null; positions: string;
-  caStars: number | null; paStars: number | null; shortlist: boolean; note: string; price: string | null; amount: number | null; seen: string;
+  caStars: number | null; paStars: number | null; shortlist: boolean; note: string; price: string | null; amount: number | null; /** per week */ wage: string | null; wageAmount: number | null; contractEnd: string | null; seen: string;
   ratings: CardRating[]; facts: [string, string][]; scoutNote: string | null;
 };
-type SortKey = "winst" | "totaal" | "nu" | "later" | "leeftijd" | "prijs" | "nieuw";
+type SortKey = "winst" | "totaal" | "nu" | "later" | "leeftijd" | "prijs" | "salaris" | "nieuw";
 const SORTS: [SortKey, string][] = [
-  ["winst", "Meeste winst voor jou"], ["totaal", "Totaalscore"], ["nu", "Score nu"], ["later", "Score over 3 jaar"], ["leeftijd", "Jongste eerst"], ["prijs", "Goedkoopste eerst"], ["nieuw", "Laatst bekeken"],
+  ["winst", "Meeste winst voor jou"], ["totaal", "Totaalscore"], ["nu", "Score nu"], ["later", "Score over 3 jaar"], ["leeftijd", "Jongste eerst"], ["prijs", "Goedkoopste eerst"], ["salaris", "Laagste salaris eerst"], ["nieuw", "Laatst bekeken"],
 ];
 const TONE = { goed: "var(--good)", neutraal: "var(--text-secondary)", slecht: "var(--critical)" };
-const PAGE = 12;
+const PAGE = 25;
 
 export function Cards({ cards: all, roles, initialRole, focus }: {
   cards: CardData[]; roles: { key: string; label: string; title: string }[]; initialRole: string; focus: string;
@@ -31,6 +31,7 @@ export function Cards({ cards: all, roles, initialRole, focus }: {
   const [sort, setSort] = useState<SortKey>("winst");
   const [shortlist, setShortlist] = useState(false);
   const [limit, setLimit] = useState(PAGE);
+  const [open, setOpen] = useState<string | null>(null);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [undo, setUndo] = useState<{ id: string; name: string }[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
@@ -75,6 +76,7 @@ export function Cards({ cards: all, roles, initialRole, focus }: {
         case "later": return r && r.future;
         case "leeftijd": return c.age == null ? null : -c.age;
         case "prijs": return c.amount == null ? null : -c.amount;
+        case "salaris": return c.wageAmount == null ? null : -c.wageAmount;
         case "nieuw": return new Date(c.seen).getTime();
       }
     };
@@ -82,6 +84,11 @@ export function Cards({ cards: all, roles, initialRole, focus }: {
     return { fits: ordered.filter((x) => x.r), rest: role ? [] : ordered.filter((x) => !x.r) };
   }, [cards, role, sort, shortlist]);
 
+  const th = (key: SortKey, text: string, num = true) => (
+    <th className={num ? "num" : ""} aria-sort={sort === key ? "other" : undefined}>
+      <button type="button" className={sort === key ? "font-semibold text-[var(--text-primary)]" : "hover:text-[var(--text-primary)]"} onClick={() => setSort(key)}>{text}{sort === key && " ▾"}</button>
+    </th>
+  );
   const last = undo.at(-1);
   const toast = (last || failed) && (
     <div role="status" className="card fixed bottom-5 left-1/2 z-30 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 py-2 pl-4 pr-2 text-sm">
@@ -113,14 +120,23 @@ export function Cards({ cards: all, roles, initialRole, focus }: {
       </div>
 
       {fits.length === 0 && <p className="text-sm text-[var(--text-secondary)]">Geen gescoute spelers met deze filters.</p>}
-      {/* Twee losse kolommen: een uitgeklapte kaart laat ernaast geen gat achter. Op een smal scherm één lijst, op volgorde. */}
-      <div role="list" className="flex flex-col gap-3 lg:flex-row lg:items-start">
-        {[0, 1].map((col) => (
-          <div key={col} role="presentation" className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-3">
-            {fits.slice(0, limit).map(({ c, r }, i) => i % 2 === col && <PlayerCard key={c.id} order={i} c={c} r={r!} focus={focus} onRemove={() => remove(c.id, c.name)} />)}
-          </div>
-        ))}
-      </div>
+      {fits.length > 0 && (
+        <section className="card overflow-x-auto px-3 py-1.5">
+          <table className="dt table-fixed" style={{ minWidth: "66rem" }}>
+            <colgroup>
+              <col />{["3rem", "5rem", "4rem", "4.3rem", "16rem", "9rem", "6.2rem", "5.3rem", "6rem"].map((width, i) => <col key={i} style={{ width }} />)}
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Speler</th>{th("leeftijd", "Lft")}<th>Rol</th>{th("nu", "Nu")}{th("later", "3 jaar")}{th("winst", "Tegenover jouw speler", false)}{th("prijs", "Prijs")}{th("salaris", "Salaris p/w")}<th className="num">Contract</th><th><span className="sr-only">Acties</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {fits.slice(0, limit).map(({ c, r }) => <PlayerRow key={c.id} c={c} r={r!} focus={focus} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} onRemove={() => remove(c.id, c.name)} />)}
+            </tbody>
+          </table>
+        </section>
+      )}
       {fits.length > limit && <button type="button" className={`${button} self-start`} onClick={() => setLimit(limit + PAGE)}>Meer tonen ({fits.length - limit})</button>}
 
       {rest.length > 0 && (
@@ -141,36 +157,39 @@ export function Cards({ cards: all, roles, initialRole, focus }: {
   );
 }
 
-function PlayerCard({ c, r, focus, order, onRemove }: { c: CardData; r: CardRating; focus: string; order: number; onRemove: () => void }) {
-  const [open, setOpen] = useState(false);
+function PlayerRow({ c, r, focus, open, onToggle, onRemove }: { c: CardData; r: CardRating; focus: string; open: boolean; onToggle: () => void; onRemove: () => void }) {
   const [pending, start] = useTransition();
   const sure = r.high - r.low < 0.6;
+  const unknown = <span className="font-normal text-[var(--text-muted)]">onbekend</span>;
   return (
-    <div role="listitem" className="card p-4" style={{ order }}>
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="truncate display text-[21px] font-semibold leading-tight">{c.name}</div>
-          <div className="truncate text-xs text-[var(--text-muted)]">{[c.age && `${c.age} jaar`, c.club, c.price].filter(Boolean).join(" · ")}</div>
-          <p className="mt-2.5 text-sm">
-            <strong style={{ color: TONE[r.verdict.tone] }}>{r.verdict.label}</strong>
-            {r.starter && <span className="text-[var(--text-secondary)]"> ten opzichte van {r.starter} ({signed(r.verdict.diff)})</span>}
-          </p>
-        </div>
-        <dl className="flex shrink-0 gap-2">
-          <Ring label={`${r.label} nu`} value={r.now} pct={r.pct} />
-          <Ring label="Over 3 jr" value={r.future} pct={r.futurePct} hint="Vul de sterren in bij Meer" />
-        </dl>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {c.uid != null && <Link className={button} href={`/vergelijk?a=${r.starterUid ?? ""}&b=${c.uid}&rol=${encodeURIComponent(r.key)}`}>Vergelijk</Link>}
-        <button type="button" className={button} aria-pressed={c.shortlist} disabled={pending} onClick={() => start(() => updateScouted(c.id, { shortlist: !c.shortlist }))}><Swap on={c.shortlist} a="☆ Shortlist" b="★ Shortlist" /></button>
-        <span className="ml-auto flex gap-2">
+    <>
+    <tr className="cursor-pointer" aria-selected={open} onClick={onToggle}>
+      <td className="truncate">
+        <button type="button" aria-expanded={open} className="font-medium" onClick={(e) => { e.stopPropagation(); onToggle(); }}>{c.name}</button>
+        <span className="ml-2 text-xs text-[var(--text-muted)]">{c.club}</span>
+      </td>
+      <td className="num text-[var(--text-secondary)]">{c.age ?? "–"}</td>
+      <td className="truncate text-xs text-[var(--text-secondary)]">{r.label}</td>
+      <td className="num"><Score value={r.now} pct={r.pct} /></td>
+      <td className="num">{r.future == null ? <span className="text-[var(--text-muted)]" title="Klik op de speler en vul de sterren in">?</span> : <Score value={r.future} pct={r.futurePct} />}</td>
+      <td className="truncate text-xs">
+        <strong style={{ color: TONE[r.verdict.tone] }}>{r.verdict.label}</strong>
+        {r.starter && <span className="text-[var(--text-secondary)]"> {signed(r.verdict.diff)} op {r.starter.split(" ").slice(1).join(" ") || r.starter}</span>}
+      </td>
+      <td className="num font-semibold">{c.price ?? unknown}</td>
+      <td className="num font-semibold">{c.wage ?? unknown}</td>
+      <td className="num text-[var(--text-secondary)]">{c.contractEnd ? c.contractEnd.slice(0, 7).split("-").reverse().join("-") : "–"}</td>
+      <td>
+        <span className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          <button type="button" className={icon} aria-pressed={c.shortlist} disabled={pending} title={c.shortlist ? "Van shortlist halen" : "Op shortlist zetten"} aria-label={`${c.name} op shortlist`} style={c.shortlist ? { color: "var(--series-4)" } : undefined} onClick={() => start(() => updateScouted(c.id, { shortlist: !c.shortlist }))}>{c.shortlist ? "★" : "☆"}</button>
+          {c.uid != null && <Link className={icon} title="Vergelijk met jouw speler" aria-label={`Vergelijk ${c.name}`} href={`/vergelijk?a=${r.starterUid ?? ""}&b=${c.uid}&rol=${encodeURIComponent(r.key)}`}>⇄</Link>}
           <RemoveButton name={c.name} onClick={onRemove} />
-          <button type="button" className={button} aria-expanded={open} onClick={() => setOpen(!open)}><Swap on={open} a="Meer ▾" b="Minder ▴" /></button>
         </span>
-      </div>
-      {open && (
-        <div className="mt-3 grid gap-4 border-t border-[var(--border)] pt-3 sm:grid-cols-2">
+      </td>
+    </tr>
+    {open && (
+      <tr><td colSpan={10} className="!whitespace-normal !bg-transparent">
+        <div className="grid gap-3 py-1.5 sm:grid-cols-2">
           <div className="tile p-3">
             <h3 className="mb-2 text-xs font-semibold">Waarom deze score als {r.label}</h3>
             <Reasons reasons={r.reasons} />
@@ -204,8 +223,9 @@ function PlayerCard({ c, r, focus, order, onRemove }: { c: CardData; r: CardRati
             {c.uid != null && <Link href={`/speler/${c.uid}`} className="self-start text-xs text-[var(--accent)] hover:underline">Eerdere rapporten</Link>}
           </div>
         </div>
-      )}
-    </div>
+      </td></tr>
+    )}
+    </>
   );
 }
 
@@ -223,14 +243,15 @@ export function Stars({ label, value, onChange }: { label: string; value: number
   );
 }
 
+const icon = "-my-1 grid size-6 shrink-0 place-items-center rounded-lg text-[15px] text-[var(--text-secondary)] hover:bg-[var(--tint)] hover:text-[var(--text-primary)]";
+
 /** Eén klik verwijdert; terugzetten kan via de melding onderin. */
 function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) {
   return (
-    <button type="button" className="btn-danger" aria-label={`${name} verwijderen`} onClick={onClick}>
-      <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <button type="button" className={`${icon} hover:!text-[var(--critical)]`} title="Verwijder" aria-label={`${name} verwijderen`} onClick={onClick}>
+      <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v3.5M9.3 7v3.5" />
       </svg>
-      Verwijder
     </button>
   );
 }

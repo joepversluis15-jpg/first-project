@@ -34,7 +34,7 @@ export function Pitch({ comparisons, xi, phase, selected, better, tiles, href }:
   const lines = [...new Set(spots.map((s) => s.line))].sort((a, b) => b - a);
   return (
     <div
-      className="pitch grid gap-x-2.5 gap-y-5 p-5"
+      className="pitch grid gap-x-2.5 gap-y-2.5 p-3"
       style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}
     >
       <Lines />
@@ -50,15 +50,15 @@ export function Pitch({ comparisons, xi, phase, selected, better, tiles, href }:
             href={href(c.plek.n)}
             scroll={false}
             aria-current={on ? "true" : undefined}
-            className={"spot relative min-w-0 px-2 py-2 text-center"}
+            className={"spot relative min-w-0 px-2 py-1.5 text-center"}
             style={{ gridColumn: col, gridRow: lines.indexOf(line) + 1, "--tone": color } as React.CSSProperties}
           >
             <span className="block truncate text-[11px] font-medium text-[var(--text-secondary)]" title={(phase === "met" ? c.plek.role : c.plek.oopRole) ?? code}>
               {phase === "met" ? c.plek.code : code}
             </span>
-            <span className={`block display truncate text-[17px] font-semibold leading-tight ${x.player ? "" : "text-[var(--critical)]"}`}>{tile?.name ?? (x.player ? lastName(x.player.name) : "niemand")}</span>
-            <span className="display tabular block text-[28px] font-semibold leading-none" style={{ color }}>{tile?.big ?? (x.score != null ? nl(x.score, 1) : "–")}</span>
-            {tile?.foot && <span className="mt-1 block truncate text-[11px] text-[var(--text-secondary)]">{tile.foot}</span>}
+            <span className={`block display truncate text-[14px] font-semibold leading-tight ${x.player ? "" : "text-[var(--critical)]"}`}>{tile?.name ?? (x.player ? lastName(x.player.name) : "niemand")}</span>
+            <span className="display tabular block text-[20px] font-semibold leading-none" style={{ color }}>{tile?.big ?? (x.score != null ? nl(x.score, 1) : "–")}</span>
+            {tile?.foot && <span className="mt-0.5 block truncate text-[11px] text-[var(--text-secondary)]">{tile.foot}</span>}
             {swap && <span className="mt-0.5 block truncate rounded bg-[var(--warn-bg)] px-1 text-[10px]">beter: {lastName(swap)}</span>}
           </Link>
         );
@@ -71,7 +71,7 @@ export function Pitch({ comparisons, xi, phase, selected, better, tiles, href }:
 function Lines() {
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)]"
-      fill="none" stroke="rgb(255 255 255 / 0.13)" strokeWidth="1">
+      fill="none" stroke="rgb(255 255 255 / 0.85)" strokeWidth="1.5">
       <path vectorEffect="non-scaling-stroke" d="M0.5 0.5h99v99h-99z M0.5 50h99 M28 0.5v14h44v-14 M28 99.5v-14h44v14 M40 0.5v5h20v-5 M40 99.5v-5h20v5" />
       <ellipse vectorEffect="non-scaling-stroke" cx="50" cy="50" rx="10" ry="12" />
     </svg>

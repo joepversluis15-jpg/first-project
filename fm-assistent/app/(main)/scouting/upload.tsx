@@ -72,7 +72,7 @@ export function Upload({ keys }: { keys: Key[] }) {
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); add([...e.dataTransfer.files]); }}
-        className={`flex cursor-pointer flex-wrap items-center justify-center gap-x-2 rounded-[18px] border-2 border-dashed px-3 py-4 transition-colors hover:border-[var(--accent)] text-center text-sm focus-within:border-[var(--accent)] ${drag ? "border-[var(--accent)] bg-[var(--surface-2)]" : "border-white/15 bg-white/[0.03]"}`}
+        className={`flex cursor-pointer flex-wrap items-center justify-center gap-x-2 rounded-[14px] border border-dashed px-3 py-1.5 transition-colors hover:border-[var(--accent)] text-center text-xs focus-within:border-[var(--accent)] ${drag ? "border-[var(--accent)] bg-[var(--surface-2)]" : "border-[var(--track-line)] bg-white/50"}`}
       >
         <span className="font-medium">Plak een screenshot met Ctrl+V</span>
         <span className="text-[var(--text-secondary)]">of sleep of kies een bestand. Een spelersprofiel geeft de beste beoordeling.</span>

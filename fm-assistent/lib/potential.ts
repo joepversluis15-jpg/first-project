@@ -28,6 +28,21 @@ export const ceilingCa = (pa: number, tier?: number | null) => Math.floor(pa * (
 /** Zit hij tegen zijn plafond terwijl zijn PA nog duidelijk ruimte laat? Dan helpt alleen een nieuwe worp. */
 export const stuck = (ca: number, pa: number, tier?: number | null) => ceilingCa(pa, tier) - ca <= 2 && pa - Math.max(ca, ceilingCa(pa, tier)) >= 5;
 
+/** Groei in gewone taal: kort voor de dichte regel, en een uitleg voor wie hem openklapt. */
+export function growthNote({ ca, pa, ceiling, expected, loan }: { ca: number; pa: number; ceiling: number | null; expected: number | null; loan: boolean }): { short: string; text: string } {
+  const stop = Math.max(ca, Math.min(pa, ceiling ?? pa));
+  if (pa - ca <= 2) return { short: "uitgegroeid", text: "Hij is zo goed als hij ooit wordt." };
+  if (stop - ca <= 2 && pa - stop >= 5) {
+    return { short: "zit nu vast", text: `Hij kan ooit ${pa} halen, maar FM laat hem nu niet verder groeien dan ${stop}. ${loan ? "Als huurling kun jij daar niets aan doen." : "Een nieuw contract kan die grens verschuiven."}` };
+  }
+  if (expected != null && expected - ca < 1) return { short: "groeit nauwelijks nog", text: `Hij is op een leeftijd waarop spelers bijna niet meer groeien. Zijn maximum van ${pa} haalt hij waarschijnlijk niet.` };
+  const gain = expected != null ? Math.round(expected - ca) : null;
+  return {
+    short: gain != null ? `+${gain} in 3 jaar` : "kan nog groeien",
+    text: `Hij groeit naar verwachting van ${ca} naar ${expected ?? "?"} in drie jaar. ${stop < pa ? `Voorlopig stopt hij bij ${stop}, zijn maximum ooit is ${pa}.` : `Zijn maximum is ${pa}.`}`,
+  };
+}
+
 type Character = { professionalism?: number | null; ambition?: number | null; determination?: number | null; injury_proneness?: number | null; strength?: number | null };
 
 /** Leeftijd waarop zijn fysieke attributen gaan zakken (FM24-regels). Onbekend karakter: 31. */

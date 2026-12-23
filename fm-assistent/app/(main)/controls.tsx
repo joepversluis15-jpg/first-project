@@ -9,7 +9,7 @@ export function SyncButton() {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 lg:flex-1">
       {result && !pending && (
         <span className={`text-xs ${result.ok ? "text-[var(--text-secondary)]" : "text-[var(--critical)]"}`}>
           {result.ok ? "Bijgewerkt" : `Mislukt: ${result.message}`}
@@ -19,7 +19,7 @@ export function SyncButton() {
         onClick={() => start(async () => setResult(await syncNow()))}
         disabled={pending}
         title="Leest je save opnieuw in (duurt ongeveer anderhalve minuut)"
-        className="btn"
+        className="btn-primary lg:w-full"
       >
         <Swap on={pending} a="↻ Sync" b="Bezig…" />
       </button>
@@ -59,20 +59,20 @@ export function SaveSelect({ saves, current }: { saves: { id: string; name: stri
   const [pending, start] = useTransition();
   if (saves.length < 2) return null;
   return (
-    <select aria-label="Save" className={select} disabled={pending} defaultValue={current} onChange={(e) => start(() => chooseSave(e.target.value))}>
+    <select aria-label="Save" className={`${select} lg:w-full`} disabled={pending} defaultValue={current} onChange={(e) => start(() => chooseSave(e.target.value))}>
       {saves.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
     </select>
   );
 }
 
 export function SettingSelect({
-  label, setting, value, options,
-}: { label: string; setting: "tactic" | "focus" | "competition_id"; value: string; options: { value: string; label: string }[] }) {
+  label, setting, value, options, stack,
+}: { label: string; /** label boven het veld, voor de zijbalk */ stack?: boolean; setting: "tactic" | "focus" | "competition_id"; value: string; options: { value: string; label: string }[] }) {
   const [pending, start] = useTransition();
   return (
-    <label className="flex items-center gap-1 text-xs text-[var(--text-muted)]" title={label}>
-      <span className="hidden 2xl:inline">{label}</span>
-      <select aria-label={label} className={select} disabled={pending} value={value} onChange={(e) => start(() => setSetting(setting, e.target.value))}>
+    <label className={`flex gap-1 text-xs text-[var(--text-muted)] ${stack ? "items-center lg:flex-col lg:items-stretch" : "items-center"}`} title={label}>
+      <span className={stack ? "" : "hidden 2xl:inline"}>{label}</span>
+      <select aria-label={label} className={`${select} min-w-0`} disabled={pending} value={value} onChange={(e) => start(() => setSetting(setting, e.target.value))}>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </label>

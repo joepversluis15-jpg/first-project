@@ -45,13 +45,13 @@ export default async function DieptePage({ searchParams }: PageProps<"/team/diep
   }]));
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <TeamTabs on="diepte" />
       <Stats
         items={[
-          { label: "Kwetsbaarste plek", value: a.plekken[worst.index].label, note: !worst.starter ? "hier staat nu niemand" : worst.loss == null ? `zonder ${worst.starter.name} blijft een plek leeg` : `zonder ${worst.starter.name}: ${cost(worst.loss)} goals per seizoen` },
-          { label: "Invallers op niveau", value: <>{ready} <span className="text-base font-normal text-[var(--text-secondary)]">van {covers.length}</span></>, note: "beter dan de zwakste 25% basisspelers in je competitie" },
-          { label: "Drukste reserve", value: busy && busy.count > 1 ? lastName(busy.player.name) : "Goed verdeeld", note: busy && busy.count > 1 ? `valt in bij ${busy.count} verschillende blessures` : "elke reserve dekt één plek" },
+          { icon: "let", label: "Kwetsbaarste plek", value: a.plekken[worst.index].label, note: !worst.starter ? "hier staat nu niemand" : worst.loss == null ? `zonder ${worst.starter.name} blijft een plek leeg` : `zonder ${worst.starter.name}: ${cost(worst.loss)} goals per seizoen` },
+          { icon: "schild", label: "Invallers op niveau", value: <>{ready} <span className="text-base font-normal text-[var(--text-secondary)]">van {covers.length}</span></>, note: "beter dan de zwakste 25% basisspelers in je competitie" },
+          { icon: "selectie", label: "Drukste reserve", value: busy && busy.count > 1 ? lastName(busy.player.name) : "Goed verdeeld", note: busy && busy.count > 1 ? `valt in bij ${busy.count} verschillende blessures` : "elke reserve dekt één plek" },
         ]}
       />
       <div className="grid items-start gap-3 lg:grid-cols-5">
@@ -109,7 +109,7 @@ function Ranking({ a, ranked, href }: { a: Analysis; ranked: Cover<Player>[]; hr
                   <span className="block truncate text-xs">
                     {!c.starter ? "Niemand kent deze positie" : <>{lastName(c.starter.name)} <span className="text-[var(--text-muted)]">→ {c.incoming && c.loss != null ? lastName(c.incoming.player.name) : "geen vervanger"}{c.moves.length > 0 && c.loss != null ? " en schuiven" : ""}</span></>}
                   </span>
-                  <span className="mt-1 block h-1.5 rounded-full bg-white/[0.07]">
+                  <span className="mt-1 block h-1.5 rounded-full bg-[var(--track)]">
                     <span className="block h-full rounded-full" style={{ width: `${c.loss == null ? 100 : (c.loss / max) * 100}%`, background: tone(c.loss) }} />
                   </span>
                 </span>
@@ -184,8 +184,8 @@ function Ladder({ list, c, note }: { list: { p: Player; s: number }[]; c: SlotCo
                 <span className={`block truncate text-[11px] ${tag ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>{tag ?? `${p.age} jaar${p.on_loan ? ", huur" : ""}`}</span>
               </span>
               <span className="relative h-full min-h-10">
-                <span className="absolute inset-y-0 bg-white/[0.07]" style={{ left: at(c.p25), width: `${((c.p75 - c.p25) / (hi - lo)) * 100}%` }} />
-                <span className="absolute inset-y-0 w-px bg-white/40" style={{ left: at(c.median) }} />
+                <span className="absolute inset-y-0 bg-[var(--track)]" style={{ left: at(c.p25), width: `${((c.p75 - c.p25) / (hi - lo)) * 100}%` }} />
+                <span className="absolute inset-y-0 w-px bg-[var(--track-line)]" style={{ left: at(c.median) }} />
                 <span className="absolute inset-x-0 top-1/2 h-px bg-[var(--grid)]" />
                 <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--surface-1)]" style={{ left: at(s), background: pctColor(pct) }} />
               </span>
