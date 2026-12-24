@@ -272,6 +272,34 @@ def season_totals(stats, club_uid: int) -> list[dict]:
     return list(out.values())
 
 
+def next_fixtures(rows, club_uid: int, today) -> list[dict]:
+    """De eerste zes wedstrijden van je eerste elftal. De save bewaart sommige wedstrijden dubbel."""
+    out = {}
+    for f in rows:
+        home = f.home_club_uid == club_uid and f.home_team_slot == 0
+        away = f.away_club_uid == club_uid and f.away_team_slot == 0
+        if f.date is None or f.date < today or f.played or not (home or away):
+            continue
+        opponent = f.away_club_name if home else f.home_club_name
+        out[f.date, opponent] = {"date": iso(f.date), "competition_id": f.competition_id, "home": home, "opponent": opponent or "onbekend"}
+    return [out[k] for k in sorted(out, key=lambda k: k[0])][:6]
+
+
+def injuries(rows, squad: set[int], today) -> list[dict]:
+    """Wie nu geblesseerd is. Bij de soort "typed" is de datum de dag waarop hij terug verwacht wordt."""
+    out = {}
+    for x in rows:
+        if x.kind.value != "typed" or x.player_uid not in squad or x.date is None or x.date <= today:
+            continue
+        if x.player_uid not in out or iso(x.date) > out[x.player_uid]["back"]:
+            out[x.player_uid] = {"uid": x.player_uid, "back": iso(x.date), "type": x.type_name}
+    return list(out.values())
+
+
+def bans(rows, squad: set[int]) -> list[dict]:
+    return [{"uid": x.player_uid, "scope": x.scope.value, "competition_id": x.competition_id} for x in rows if x.player_uid in squad]
+
+
 def club_state(s, club_uid: int) -> dict:
     """Alles over je eigen club. Een onderdeel dat fmsave niet kan lezen blijft leeg; de sync gaat door."""
 
@@ -290,7 +318,15 @@ def club_state(s, club_uid: int) -> dict:
         return {"month": iso(m.month), "balance": m.balance, "transfer_budget": m.transfer_budget_remaining,
                 "wage_budget": m.wage_budget_weekly, "wage_payroll": m.wage_payroll_weekly}
 
+    today = s.info.game_date
+    squad = {p.uid for p in s.players() if p.club_uid == club_uid}
+
     return {
+        "matchday": {
+            "fixtures": attempt("Programma", lambda: next_fixtures(s.fixtures(), club_uid, today), None),
+            "injuries": attempt("Blessures", lambda: injuries(s.injuries(), squad, today), None),
+            "bans": attempt("Schorsingen", lambda: bans(s.suspensions(), squad), None),
+        },
         "tactics": attempt("Tactieken", lambda: tactic_rows(s.tactics(), club_uid), []),
         "selection": attempt("Opstelling", lambda: [
             {"slot": x.slot, "uid": x.player_uid, "sub": x.substitute}

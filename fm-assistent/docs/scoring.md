@@ -59,6 +59,7 @@ Joep zelf in FM. De roltest ging over rollen met bal, dus zonder bal telt alleen
 - **Trainingsfocus** (t/m 24 jaar): Quickness, tenzij zijn positie en attributen iets anders vragen (`lib/training.ts`).
 - **Omscholen** wordt alleen voorgesteld t/m 24 jaar. Tot 19 gaat het vlot, daarna steeds trager.
 - **Wedstrijdritme**: onder 80% sharpness krijgt een basisspeler een melding.
+- **Wedstrijddag** (Team → Wedstrijd): conditie en sharpness halen punten van Pace en Acceleration af, daarna telt de gewone score. Conditie 90% kost 0,8 punt en 70% 2,7; sharpness 80% kost 1,3 en 60% 2,8, met rechte lijnen ertussen ([FM-Arena 140](https://fm-arena.com/threads/inside-the-fm27-match-engine-how-it-actually-works.140/)). Het is één meting met één selectie, dus ruw. Bij keepers telt alleen Acceleration, en licht, dus daar verandert de score nauwelijks. Blessures en schorsingen komen uit de save; een schorsing telt alleen als hij voor de competitie van de volgende wedstrijd geldt.
 - **Waarde**: daalt na zijn 30e en als het contract korter dan ongeveer 450 dagen loopt.
 - **Gemiddeld cijfer** wordt vergeleken met je andere spelers op dezelfde positie. FM beloont posities verschillend.
 

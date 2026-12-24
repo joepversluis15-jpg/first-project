@@ -23,6 +23,7 @@ import {
 import { activeTactic, distinctRoles, phasesOf, fallbackPlekken, plekken, type Plek, type RawTactic, type RoleKey, type Selected } from "./tactic";
 import { blend, declineAge, futureScore, isFocus, projectCa, type Focus, type Known } from "./potential";
 import { leagueProfile, type LeagueProfile } from "./profile";
+import type { Matchday } from "./matchday";
 import { lastPlayed } from "./sync-status";
 
 export type Settings = {
@@ -235,13 +236,13 @@ export type SeasonStats = {
   xa: number; clean_sheets: number; conceded: number; xg_prevented: number; mistakes: number; rating: number | null;
 };
 export type Finances = { month: string; balance: number | null; transfer_budget: number | null; wage_budget: number | null; wage_payroll: number | null };
-type ClubState = { tactics: RawTactic[]; selection: Selected[]; season_stats: SeasonStats[]; finances: Finances | null };
+type ClubState = { tactics: RawTactic[]; selection: Selected[]; season_stats: SeasonStats[]; finances: Finances | null; matchday: Matchday | null };
 
 export const loadClubState = cache((save: Save): Promise<ClubState> => bySync(`state:${save.current_sync_id}`, async () => {
   const { data, error } = await supabaseAdmin().from("fm_club_state")
-    .select("tactics,selection,season_stats,finances").eq("sync_id", save.current_sync_id!).maybeSingle();
+    .select("tactics,selection,season_stats,finances,matchday").eq("sync_id", save.current_sync_id!).maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as ClubState | null) ?? { tactics: [], selection: [], season_stats: [], finances: null };
+  return (data as ClubState | null) ?? { tactics: [], selection: [], season_stats: [], finances: null, matchday: null };
 }));
 
 // ---------------------------------------------------------------- analyse
@@ -314,6 +315,8 @@ export type Analysis = {
   loanedOut: Player[];
   rated: Rated[];
   finances: Finances | null;
+  /** programma, blessures en schorsingen; null bij een sync van voor deze functie */
+  matchday: Matchday | null;
 };
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -441,7 +444,7 @@ async function runAnalysis(save: Save): Promise<Analysis | null> {
     save, tactic, tactics: state.tactics.map((t) => t.name), isActiveTactic, lineupTactic: active?.name ?? null, plekken: list, roles: distinctRoles(list),
     competition, competitionReason: reason, competitions: comps,
     clubs: all, own, ownRank: all.indexOf(own) + 1, lineup, futureXi: later, comparisons, groupScores, norms, league,
-    squad, loanedOut, rated, finances: state.finances,
+    squad, loanedOut, rated, finances: state.finances, matchday: state.matchday,
   };
 }
 
