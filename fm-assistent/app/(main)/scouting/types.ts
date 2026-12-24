@@ -12,6 +12,8 @@ export type CardData = {
   caStars: number | null; paStars: number | null; shortlist: boolean; note: string; price: string | null; amount: number | null;
   /** per week */ wage: string | null; wageAmount: number | null; contractEnd: string | null; seen: string; inPlan: boolean;
   ratings: CardRating[]; facts: [string, string][]; scoutNote: string | null;
+  /** waarom hij geen score heeft, voor als er geen beoordelingen zijn */
+  unrated: string;
 };
 /** Een rol uit je tactiek met de basisspeler die een aankoop zou vervangen. */
 export type RoleSpot = {

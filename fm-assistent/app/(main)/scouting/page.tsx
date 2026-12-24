@@ -1,14 +1,12 @@
-import Link from "next/link";
 import { activeSave, analyze, focusOf, pctOn } from "@/lib/fm";
-import { loadScouted, priceOf, rateScout, starterOn } from "@/lib/scouted";
+import { loadScouted, priceOf, rateScout, starterOn, whyUnrated } from "@/lib/scouted";
 import { countingAxes } from "@/lib/profile";
 import { parseMoney } from "@/lib/verdict";
 import { GROUP_LABEL, WEIGHTS, roleWeights } from "@/lib/scoring";
 import { FOCUS } from "@/lib/potential";
 import { attrLabel } from "@/lib/attributes";
 import { money, shortDate } from "@/lib/format";
-import { Card, chip } from "../ui";
-import { Upload } from "./upload";
+import { Card } from "../ui";
 import { Cards } from "./cards";
 import type { CardData, RoleSpot } from "./types";
 
@@ -57,21 +55,14 @@ export default async function ScoutingPage({ searchParams }: PageProps<"/scoutin
         ...(s.recommendation ? [["Advies scout", s.recommendation] as [string, string]] : []),
         ["Bijgewerkt", shortDate(s.updated_at.slice(0, 10))],
       ],
-      scoutNote: s.notes,
+      scoutNote: s.notes, unrated: whyUnrated(s, a),
     };
   });
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="seg">
-          <Link href="/scouting" className={chip(true)}>Gescoute spelers</Link>
-          <Link href="/plan" className={chip(false)}>Transferplan</Link>
-        </div>
-        <div className="min-w-[20rem] flex-1"><Upload keys={KEYS.map((k) => ({ key: k, label: attrLabel(k) }))} /></div>
-      </div>
       <Cards
         key={typeof sp.rol === "string" ? sp.rol : ""}
+        keys={KEYS.map((k) => ({ key: k, label: attrLabel(k) }))}
         cards={cards}
         roles={roles}
         plan={plan}
@@ -79,6 +70,5 @@ export default async function ScoutingPage({ searchParams }: PageProps<"/scoutin
         initialRole={a.roles.some((r) => r.key === sp.rol) ? (sp.rol as string) : ""}
         focus={FOCUS[focusOf(save)].label.toLowerCase()}
       />
-    </div>
   );
 }

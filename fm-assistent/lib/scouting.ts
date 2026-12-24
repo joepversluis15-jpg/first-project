@@ -54,7 +54,7 @@ Lees elke speler die in beeld staat uit. Neem alleen over wat zichtbaar is; verz
 - Sterren: tel halve sterren mee (bijv. 3,5). Huidige en potentiële vaardigheid apart.
 - Aanbeveling: de letter of het label dat de scout geeft (A, B, C, eventueel met + of -), anders null.
 - Kennis: het percentage scoutingkennis als het in beeld staat.
-- Posities: zet de natuurlijke posities om naar de codes. "D (C)" -> DC, "D (RL)" -> DR en DL, "WB (L)" -> WBL, "M (C)" -> MC, "AM (RL)" -> AMR en AML, "ST (C)" -> ST.
+- Posities: zet de natuurlijke posities om naar de codes. "D (C)" -> DC, "D (RL)" -> DR en DL, "WB (L)" -> WBL, "M (C)" -> MC, "AM (RL)" -> AMR en AML, "M/AM (C)" -> MC en AMC, "ST (C)" -> ST.
 Staat er geen speler in beeld, geef dan een lege lijst.`;
 
 export class LimitError extends Error {}
@@ -98,7 +98,7 @@ export async function extractScreenshot(image: Uint8Array, mediaType: string): P
 
 // ---------------------------------------------------------------- koppelen aan de save
 
-export type Candidate = { uid: number; name: string; club_name: string | null; age: number | null };
+export type Candidate = { uid: number; name: string; club_name: string | null; age: number | null; club_uid?: number | null };
 
 /** Alleen een echte scoutbeoordeling (A-E met eventueel + of -); statuslabels als "Sct" of "Inj" niet. */
 export function cleanGrade(g: string | null): string | null {
@@ -107,7 +107,7 @@ export function cleanGrade(g: string | null): string | null {
 }
 
 export async function candidateByUid(save: Save, uid: number): Promise<Candidate | null> {
-  const { data, error } = await supabaseAdmin().from("fm_players").select("uid,name,club_name,age")
+  const { data, error } = await supabaseAdmin().from("fm_players").select("uid,name,club_name,age,club_uid")
     .eq("sync_id", save.current_sync_id!).eq("uid", uid).maybeSingle();
   if (error) throw new Error(error.message);
   return data as Candidate | null;
@@ -176,8 +176,8 @@ type Row = {
   [k: string]: unknown;
 };
 
-/** Slaat een uitgelezen speler op. Een bestaand rapport wordt aangevuld, niet overschreven. */
-export async function saveScouted(save: Save, p: ExtractedPlayer, match: Candidate | null): Promise<"nieuw" | "bijgewerkt"> {
+/** Slaat een uitgelezen speler op en geeft het id van zijn rapport terug. Een bestaand rapport wordt aangevuld, niet overschreven. */
+export async function saveScouted(save: Save, p: ExtractedPlayer, match: Candidate | null): Promise<string> {
   const db = supabaseAdmin();
   const uid = match?.uid ?? null;
   let existing: Row | null = null;
@@ -215,14 +215,14 @@ export async function saveScouted(save: Save, p: ExtractedPlayer, match: Candida
     }).eq("id", existing.id);
     if (error) throw new Error(error.message);
     await saveScoutHistory(save, linked, merged as typeof fields, allAttrs);
-    return "bijgewerkt";
+    return existing.id;
   }
-  const { error } = await db.from("fm_scouted").insert({
+  const { data, error } = await db.from("fm_scouted").insert({
     save_id: save.id, player_uid: uid, ...fields, attributes: attrs, extra: { positions: p.positions },
-  });
+  }).select("id").single();
   if (error) throw new Error(error.message);
   await saveScoutHistory(save, uid, fields, attrs);
-  return "nieuw";
+  return data.id;
 }
 
 /**

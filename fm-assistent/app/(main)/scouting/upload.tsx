@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Swap, button } from "../ui";
 import { Stars } from "./dossier";
-import { findPlayer, readScreenshot, saveReviewed, type Review } from "./actions";
+import { findPlayer, readScreenshot, saveReviewed, type Review, type Saved } from "./actions";
 
 type Item = { id: number; state: "bezig" | "controle" | "fout"; message?: string; players: Review[]; preview: string };
-type Key = { key: string; label: string };
+export type Key = { key: string; label: string };
 
 /** Verkleint een screenshot tot max. 2000 px breed als JPEG, zodat hij snel en binnen de limiet gaat. */
 async function shrink(file: Blob): Promise<Blob> {
@@ -19,16 +19,14 @@ async function shrink(file: Blob): Promise<Blob> {
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/jpeg", 0.9));
 }
 
-export function Upload({ keys }: { keys: Key[] }) {
+export function Upload({ keys, onSaved }: { keys: Key[]; onSaved: (saved: Saved[]) => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [drag, setDrag] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
   const queue = useRef(Promise.resolve());
   const next = useRef(0);
   const patch = useCallback((id: number, change: Partial<Item>) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...change } : x))), []);
 
   const add = useCallback((files: Blob[]) => {
-    setDone(null);
     for (const f of files) {
       if (!f.type.startsWith("image/")) continue;
       const id = ++next.current;
@@ -78,9 +76,8 @@ export function Upload({ keys }: { keys: Key[] }) {
         <span className="text-[var(--text-secondary)]">of sleep of kies een bestand. Een spelersprofiel geeft de beste beoordeling.</span>
         <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only" onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
       </label>
-      {done && <p role="status" className="text-sm text-[var(--good)]">{done}</p>}
       {items.map((it) => it.state === "controle"
-        ? <ReviewPanel key={it.id} item={it} keys={keys} onDone={(m) => { setDone(m); remove(it); }} onCancel={() => remove(it)} />
+        ? <ReviewPanel key={it.id} item={it} keys={keys} onDone={(saved) => { onSaved(saved); remove(it); }} onCancel={() => remove(it)} />
         : (
           <div key={it.id} className="flex items-center gap-3 card px-3 py-2 text-sm">
             {/* eslint-disable-next-line @next/next/no-img-element -- lokale voorvertoning, geen bestand op de server */}
@@ -104,7 +101,7 @@ function parseRange(text: string): { min: number; max: number } | null {
   return a >= 1 && b >= 1 && a <= 20 && b <= 20 ? { min: Math.min(a, b), max: Math.max(a, b) } : null;
 }
 
-function ReviewPanel({ item, keys, onDone, onCancel }: { item: Item; keys: Key[]; onDone: (m: string) => void; onCancel: () => void }) {
+function ReviewPanel({ item, keys, onDone, onCancel }: { item: Item; keys: Key[]; onDone: (saved: Saved[]) => void; onCancel: () => void }) {
   const [players, setPlayers] = useState(item.players);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +112,7 @@ function ReviewPanel({ item, keys, onDone, onCancel }: { item: Item; keys: Key[]
     setError(null);
     try {
       const r = await saveReviewed(players.map(({ match, ...p }) => ({ ...p, match_uid: match?.uid ?? null })));
-      if (r.ok) onDone(r.message);
+      if (r.ok) onDone(r.saved);
       else setError(r.message);
     } catch {
       setError("Opslaan mislukt. Probeer het opnieuw.");

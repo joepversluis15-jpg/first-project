@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabase/admin";
 import { focusOf, goalsOn, pctOn, type Analysis, type Save } from "./fm";
-import { SECOND_POSITION, codesFitSlot, explain, rangeScore, type Reason } from "./scoring";
+import { SECOND_POSITION, codesFitSlot, codesFromText, explain, rangeScore, type Reason } from "./scoring";
 import { blend, futureFromStars } from "./potential";
 import { cleanMoney, parseMoney, verdict, type Verdict } from "./verdict";
 import type { Plek, RoleKey } from "./tactic";
@@ -37,9 +37,10 @@ export async function loadScouted(save: Save): Promise<Scout[]> {
   return rows
     .map((r) => {
       const i = r.player_uid != null ? info.get(r.player_uid) ?? null : null;
+      const seen = [...new Set([...(r.extra?.positions ?? []), ...codesFromText(r.position)])];
       return {
         ...r, info: i, club: i?.club_name ?? r.club_name, currentAge: i?.age ?? r.age,
-        codes: r.extra?.positions?.length ? r.extra.positions : i?.natural_positions ?? [],
+        codes: seen.length ? seen : i?.natural_positions ?? [],
       };
     })
     .filter((r) => r.info?.club_uid !== save.managed_club_uid); // inmiddels van jou: staat bij Selectie
@@ -93,6 +94,13 @@ export function rateScout(s: Scout, a: Analysis): ScoutRating[] {
       }];
     })
     .sort((p, q) => q.verdict.diff - p.verdict.diff);
+}
+
+/** Waarom een gescoute speler geen score heeft. */
+export function whyUnrated(s: Scout, a: Analysis): string {
+  if (!s.codes.length) return "positie onbekend";
+  const fits = a.plekken.some((p) => codesFitSlot(s.codes, p.slot) === "ja");
+  return fits ? "te weinig attributen bekend, maak een screenshot van zijn profiel" : `${s.codes.join(", ")} zit niet in je tactiek`;
 }
 
 export const priceOf = (s: Scout) => ({

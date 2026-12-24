@@ -102,6 +102,16 @@ test("best eleven picks a full-back for a Trinity wing slot; the M familiarity i
   assert.equal(wingWarning({ dr: 20 }, "DR"), null);
 });
 
+test("position text as FM writes it becomes codes", async () => {
+  const { codesFromText } = await import("./scoring.ts");
+  assert.deepEqual(codesFromText("M/AM (C)"), ["MC", "AMC"]);
+  assert.deepEqual(codesFromText("D/WB (RL), DM, ST (C)"), ["DR", "DL", "WBR", "WBL", "DM", "ST"]);
+  assert.deepEqual(codesFromText("D (C) Overlapping Cent..."), ["DC"]);
+  assert.deepEqual(codesFromText("GK"), ["GK"]);
+  assert.deepEqual(codesFromText("Defender (Centre)"), []);
+  assert.deepEqual(codesFromText(null), []);
+});
+
 test("natural positions from a scout report fit formation slots", async () => {
   const { codesFitSlot } = await import("./scoring.ts");
   assert.equal(codesFitSlot(["DR"], "MWBR"), "ja");

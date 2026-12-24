@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { REAL_GAIN, perMillion } from "@/lib/market";
 import { money, nl, signed } from "@/lib/format";
@@ -7,7 +8,8 @@ import { Icon, Score, button, chip, type IconName } from "../ui";
 import { Board } from "./board";
 import { Dossier } from "./dossier";
 import { MarketMap } from "./map";
-import { deleteScouted, restoreScouted, updateScouted } from "./actions";
+import { Upload, type Key } from "./upload";
+import { deleteScouted, restoreScouted, updateScouted, type Saved } from "./actions";
 import { TONE, last, type Budget, type CardData, type CardRating, type Fit, type PlanIds, type RoleSpot } from "./types";
 
 type SortKey = "winst" | "koop" | "totaal" | "nu" | "later" | "leeftijd" | "prijs" | "salaris" | "nieuw";
@@ -20,8 +22,8 @@ const PAGE = 25;
 /** Hoogste eerst, onbekend onderaan. Twee keer oneindig is gelijk. */
 const order = (a: number | null, b: number | null) => (a === b ? 0 : a == null ? -1 : b == null ? 1 : a > b ? 1 : -1);
 
-export function Cards({ cards: all, roles, initialRole, focus, money: budget, plan }: {
-  cards: CardData[]; roles: RoleSpot[]; initialRole: string; focus: string; money: Budget; plan: PlanIds;
+export function Cards({ keys, cards: all, roles, initialRole, focus, money: budget, plan }: {
+  keys: Key[]; cards: CardData[]; roles: RoleSpot[]; initialRole: string; focus: string; money: Budget; plan: PlanIds;
 }) {
   const [view, setView] = useState<View>("lijst");
   /** Gekozen speler, en de rol waarop je hem aanklikte. */
@@ -31,6 +33,8 @@ export function Cards({ cards: all, roles, initialRole, focus, money: budget, pl
   const [sort, setSort] = useState<SortKey>("winst");
   const [shortlist, setShortlist] = useState(false);
   const [limit, setLimit] = useState(PAGE);
+  /** Net opgeslagen spelers, nieuwste eerst: die staan bovenaan, los van de sortering. */
+  const [fresh, setFresh] = useState<Saved[]>([]);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [undo, setUndo] = useState<{ id: string; name: string }[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
@@ -80,9 +84,10 @@ export function Cards({ cards: all, roles, initialRole, focus, money: budget, pl
         case "nieuw": return new Date(c.seen).getTime();
       }
     };
-    const ordered = [...list].sort((x, y) => order(value(y), value(x)));
+    const rank = (id: string) => { const i = fresh.findIndex((s) => s.id === id); return i < 0 ? fresh.length : i; };
+    const ordered = [...list].sort((x, y) => rank(x.c.id) - rank(y.c.id) || order(value(y), value(x)));
     return { fits: ordered.filter((x) => x.r), rest: role ? [] : ordered.filter((x) => !x.r) };
-  }, [cards, role, sort, shortlist]);
+  }, [cards, role, sort, shortlist, fresh]);
 
   const th = (key: SortKey, text: string, num = true) => (
     <th className={num ? "num" : ""} aria-sort={sort === key ? "other" : undefined}>
@@ -97,7 +102,45 @@ export function Cards({ cards: all, roles, initialRole, focus, money: budget, pl
     </div>
   );
 
-  if (!cards.length) return <>{toast}<p className="py-6 text-sm text-[var(--text-secondary)]">Nog niemand gescout. Maak in FM een screenshot van een spelersprofiel en plak hem hierboven.</p></>;
+  const onSaved = (saved: Saved[]) => {
+    setFresh((f) => [...saved, ...f.filter((x) => !saved.some((s) => s.id === x.id))]);
+    saved.forEach((s) => hide(s.id, false));
+    // Filters en weergave terug, anders kan hij alsnog buiten beeld vallen.
+    setView("lijst"); setRole(""); setShortlist(false);
+    if (saved[0]) setPicked({ id: saved[0].id, role: "" });
+  };
+  const header = (
+    <>
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="seg">
+          <Link href="/scouting" className={chip(true)}>Gescoute spelers</Link>
+          <Link href="/plan" className={chip(false)}>Transferplan</Link>
+        </div>
+        <div className="min-w-[20rem] flex-1"><Upload keys={keys} onSaved={onSaved} /></div>
+      </div>
+      {fresh.some((s) => !hidden.has(s.id)) && (
+        <div role="status" className="card flex items-start gap-3 px-3 py-1.5 text-xs">
+          <ul className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
+            <li className="font-semibold">Net opgeslagen</li>
+            {fresh.filter((s) => !hidden.has(s.id)).map((s) => {
+              const c = cards.find((x) => x.id === s.id), r = c?.ratings[0];
+              return (
+                <li key={s.id}>
+                  <span className="font-medium">{s.name}</span>{" "}
+                  {s.own ? <span className="text-[var(--text-secondary)]">speelt al bij jou, zie Selectie</span>
+                    : r ? <span className="tabular" style={{ color: TONE[r.verdict.tone] }}>{r.label} {r.starter ? signed(r.verdict.diff) : "vult gat"}</span>
+                      : c && <span className="text-[var(--critical)]">geen score: {c.unrated}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <button type="button" className="shrink-0 text-[var(--accent)] hover:underline" onClick={() => setFresh([])}>Gewoon sorteren</button>
+        </div>
+      )}
+    </>
+  );
+
+  if (!cards.length) return <div className="flex flex-col gap-2">{toast}{header}<p className="py-6 text-sm text-[var(--text-secondary)]">Nog niemand gescout. Maak in FM een screenshot van een spelersprofiel en plak hem hierboven.</p></div>;
 
   const pick = (id: string, r: string) => {
     setPicked({ id, role: r });
@@ -112,6 +155,7 @@ export function Cards({ cards: all, roles, initialRole, focus, money: budget, pl
   return (
     <div className="flex flex-col gap-2">
       {toast}
+      {header}
       <Summary cards={cards} roles={roles} budget={budget} onPick={(x) => { setRole(""); setShortlist(false); pick(x.c.id, x.r.key); }} onRole={(k) => { setRole(k); setView("positie"); }} />
       <div className="bar">
         <span className="seg" role="group" aria-label="Weergave">
@@ -147,7 +191,7 @@ export function Cards({ cards: all, roles, initialRole, focus, money: budget, pl
                   </tr>
                 </thead>
                 <tbody>
-                  {fits.slice(0, limit).map(({ c, r }) => <Row key={c.id} c={c} r={r!} top={top} on={current?.c.id === c.id} onPick={() => pick(c.id, r!.key)} />)}
+                  {fits.slice(0, limit).map(({ c, r }) => <Row key={c.id} c={c} r={r!} top={top} isNew={fresh.some((s) => s.id === c.id)} on={current?.c.id === c.id} onPick={() => pick(c.id, r!.key)} />)}
                 </tbody>
               </table>
             </section>
@@ -164,13 +208,13 @@ export function Cards({ cards: all, roles, initialRole, focus, money: budget, pl
       </div>
 
       {rest.length > 0 && (
-        <details>
-          <summary className="cursor-pointer text-xs text-[var(--text-secondary)]">{rest.length} spelers zonder score: positie niet in je tactiek, of te weinig attributen bekend</summary>
+        <details open>
+          <summary className="cursor-pointer text-xs text-[var(--text-secondary)]">{rest.length === 1 ? "1 speler" : `${rest.length} spelers`} zonder score</summary>
           <ul className="mt-2 flex flex-col gap-1 text-xs">
             {rest.map(({ c }) => (
               <li key={c.id} className="flex items-center gap-2">
                 <span className="font-medium">{c.name}</span>
-                <span className="text-[var(--text-muted)]">{[c.age, c.club, c.positions || "positie onbekend"].filter(Boolean).join(" · ")}</span>
+                <span className="text-[var(--text-muted)]">{[c.age, c.club, c.unrated].filter(Boolean).join(" · ")}</span>
                 <button type="button" className="text-[var(--text-muted)] hover:text-[var(--critical)]" aria-label={`${c.name} verwijderen`} onClick={() => remove(c.id, c.name)}>Verwijder</button>
               </li>
             ))}
@@ -181,7 +225,7 @@ export function Cards({ cards: all, roles, initialRole, focus, money: budget, pl
   );
 }
 
-function Row({ c, r, top, on, onPick }: { c: CardData; r: CardRating; top: number; on: boolean; onPick: () => void }) {
+function Row({ c, r, top, isNew, on, onPick }: { c: CardData; r: CardRating; top: number; isNew: boolean; on: boolean; onPick: () => void }) {
   const [pending, start] = useTransition();
   const unknown = <span className="font-normal text-[var(--text-muted)]">onbekend</span>;
   const d = r.verdict.diff;
@@ -193,6 +237,7 @@ function Row({ c, r, top, on, onPick }: { c: CardData; r: CardRating; top: numbe
       </td>
       <td className="truncate" title={[c.name, c.club].filter(Boolean).join(", ")}>
         <button type="button" className="font-medium" onClick={(e) => { e.stopPropagation(); onPick(); }}>{c.name}</button>
+        {isNew && <span className="ml-1.5 rounded bg-[var(--accent)] px-1.5 py-0.5 text-[11px] text-white">nieuw</span>}
         {c.inPlan && <span className="ml-1.5 rounded bg-[var(--tint)] px-1.5 py-0.5 text-[11px] text-[var(--accent)]">plan</span>}
         <span className="ml-2 text-xs text-[var(--text-muted)]">{c.club}</span>
       </td>

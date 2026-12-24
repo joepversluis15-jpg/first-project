@@ -256,6 +256,23 @@ const SLOT_CODES: Record<Slot, string[]> = {
   AML: ["AML", "ML"], AMR: ["AMR", "MR"], AMC: ["AMC"], ST: ["ST", "STC"],
 };
 
+const LINE: Record<string, Record<string, string>> = {
+  D: { L: "DL", R: "DR", C: "DC" }, WB: { L: "WBL", R: "WBR" }, DM: { "": "DM", C: "DM" },
+  M: { L: "ML", R: "MR", C: "MC" }, AM: { L: "AML", R: "AMR", C: "AMC" }, ST: { "": "ST", C: "ST" }, GK: { "": "GK" },
+};
+
+/** Posities zoals FM ze schrijft ("M/AM (C)", "D/WB (RL), ST (C)") naar codes. De AI mist bij een schuine streep soms de helft. */
+export function codesFromText(text: string | null | undefined): string[] {
+  const out = new Set<string>();
+  for (const [, lines, sides] of (text ?? "").matchAll(/\b((?:GK|WB|DM|AM|ST|D|M)(?:\s*\/\s*(?:GK|WB|DM|AM|ST|D|M))*)\b(?:\s*\(([RLC]+)\))?/g))
+    for (const line of lines.split("/"))
+      for (const side of sides ? [...sides] : [""]) {
+        const code = LINE[line.trim()][side] ?? LINE[line.trim()][""];
+        if (code) out.add(code);
+      }
+  return [...out];
+}
+
 /** Speelt een gescoute speler van nature op dit slot? "onbekend" als het rapport geen posities noemt. */
 export function codesFitSlot(codes: string[], slot: Slot): "ja" | "nee" | "onbekend" {
   if (!codes.length) return "onbekend";

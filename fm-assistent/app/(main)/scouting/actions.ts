@@ -36,24 +36,28 @@ export async function findPlayer(p: ExtractedPlayer): Promise<Candidate | null> 
   return matchPlayer(save, { ...p, name: p.name.slice(0, 80) });
 }
 
+/** `own`: hij speelt al bij jouw club en staat dus bij Selectie, niet bij Scouting. */
+export type Saved = { id: string; name: string; own: boolean };
+
 /** Stap 2: slaat op wat je hebt gecontroleerd. */
-export async function saveReviewed(input: unknown): Promise<{ ok: boolean; message: string }> {
+export async function saveReviewed(input: unknown): Promise<{ ok: true; saved: Saved[] } | { ok: false; message: string }> {
   await requireOwner();
   const save = await activeSave();
   if (!save) return { ok: false, message: "Geen save gevonden." };
   const parsed = reviewSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: "Er staat een ongeldige waarde in. Attributen zijn 1 tot 20." };
+  const saved: Saved[] = [];
   try {
     for (const { match_uid, ...p } of parsed.data) {
-      await saveScouted(save, p, match_uid != null ? await candidateByUid(save, match_uid) : null);
+      const match = match_uid != null ? await candidateByUid(save, match_uid) : null;
+      saved.push({ id: await saveScouted(save, p, match), name: match?.name ?? p.name, own: match?.club_uid != null && match.club_uid === save.managed_club_uid });
     }
   } catch (e) {
     console.error("saveReviewed", e);
     return { ok: false, message: e instanceof Error ? e.message : "Opslaan mislukt." };
   }
   revalidatePath("/", "layout");
-  const n = parsed.data.length;
-  return { ok: true, message: n === 1 ? "1 speler opgeslagen" : `${n} spelers opgeslagen` };
+  return { ok: true, saved };
 }
 
 const ID = /^[0-9a-f-]{36}$/;
