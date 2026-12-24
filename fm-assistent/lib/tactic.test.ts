@@ -20,11 +20,11 @@ const back4: RawTactic = {
 
 test("missing roles come from the published tactic and are marked as such", () => {
   const p = plekken(trsh);
-  assert.deepEqual(p.map((x) => x.code), ["BPGK", "OCB", "BPD", "OCB", "DM", "W", "CHM", "W", "CF", "CF", "CHF"]);
+  assert.deepEqual(p.map((x) => x.code), ["BPGK", "OCB", "BCB", "OCB", "DM", "W", "CHM", "W", "CFD", "CFD", "CHF"]);
   assert.equal(p[1].roleSource, "gepubliceerd");
   assert.equal(p[2].roleSource, "save");
   assert.equal(p[1].label, "OCB links");
-  assert.equal(p[2].label, "BPD");
+  assert.equal(p[2].label, "BCB");
 });
 
 test("a wide midfielder who defends as wing-back is judged as wing-back", () => {
@@ -36,7 +36,7 @@ test("a wide midfielder who defends as wing-back is judged as wing-back", () => 
 
 test("your own choice wins over everything", () => {
   const p = plekken(trsh, { 3: "Ball-Playing Centre-Back" });
-  assert.equal(p[3].code, "BPD");
+  assert.equal(p[3].code, "BCB");
   assert.equal(p[3].roleSource, "zelf");
 });
 
@@ -58,10 +58,34 @@ test("the active tactic is the one that fits the selected players", () => {
 
 test("same role is listed once", () => {
   assert.deepEqual(distinctRoles(plekken(trsh)).map((r) => [r.label, r.plekken.length]),
-    [["BPGK", 1], ["OCB", 2], ["BPD", 1], ["DM", 1], ["W links", 1], ["CHM", 1], ["W rechts", 1], ["CF", 2], ["CHF", 1]]);
+    [["BPGK", 1], ["OCB", 2], ["BCB", 1], ["DM", 1], ["W links", 1], ["CHM", 1], ["W rechts", 1], ["CFD", 2], ["CHF", 1]]);
 });
 
 test("phase gap names the phase he does not know", () => {
   assert.equal(phaseGap({ mr: 8, wbr: 18 }, { ip: "MR", oop: "WBR" }), "met bal MR 8");
   assert.equal(phaseGap({ mr: 18, wbr: 18 }, { ip: "MR", oop: "WBR" }), null);
+});
+
+const lxs = (name: string, middle: string): RawTactic => ({
+  index: 0, name, mentality: "ATTACKING", slots: [
+    s(0, "GK", "C", null), s(1, "DC", "R", "Ball-Playing Centre-Back"), s(2, "MR", "R", null, "WBR"), s(3, "MC", "L", null, "DM"),
+    s(4, "ST", "C", "Centre Forward", "AMC"), { ...s(5, "DM", "C", "Defensive Midfielder", "DC"), oop_role: middle }, s(6, "MC", "R", null, "DM"),
+    s(7, "ST", "L", "Centre Forward", "AML"), s(8, "DC", "L", "Ball-Playing Centre-Back"), s(9, "ST", "R", "Centre Forward", "AMR"), s(10, "ML", "L", null, "WBL"),
+  ],
+});
+
+test("LXS 2143: roles as on the tactics screen, and the DM is judged on both his positions", () => {
+  const p = plekken(lxs("LXS 2143 v29.61 WB WOW", "Centre-Back"));
+  assert.deepEqual(p.map((x) => x.code), ["GK", "BCB", "W", "AM", "CFD", "DM", "AM", "CFD", "BCB", "CFD", "W"]);
+  assert.ok(p.every((x) => x.role));
+  assert.deepEqual([p[5].slot, p[5].group, p[5].oopRole], ["DMCB", "DM/CB", "Centre-Back"]);
+  assert.equal(plekken(trsh)[4].slot, "DM");
+});
+
+test("two versions with the same positions: your own choice decides", () => {
+  const both = [lxs("LXS 2143 v29 WB WOW", "Covering Centre-Back"), lxs("LXS 2143 v29.61 WB WOW", "Centre-Back"), trsh];
+  const selection = [{ slot: 5, uid: 1, sub: false }, { slot: 8, uid: 2, sub: false }];
+  const positions = new Map<number, Record<string, number>>([[1, { dm: 20 }], [2, { dc: 20 }]]);
+  assert.equal(activeTactic(both, selection, positions, "LXS 2143 v29.61 WB WOW")!.name, "LXS 2143 v29.61 WB WOW");
+  assert.equal(activeTactic(both, selection, positions, "TRSH 3133 CWDWB")!.name, "LXS 2143 v29 WB WOW");
 });

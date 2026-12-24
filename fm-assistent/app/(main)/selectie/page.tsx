@@ -13,6 +13,7 @@ export default async function SelectiePage() {
   const a = await analyze(save);
   if (!a) return <Card>Geen competitiedata gevonden. Klik op Sync om je save opnieuw in te lezen.</Card>;
   const focus = focusOf(save);
+  const place = new Map((a.lineup ?? a.own.xi).map((x, i) => [x.player?.uid, a.plekken[i]]));
   const lineup = new Map((a.lineup ?? a.own.xi).map((x, i) => [x.player?.uid, a.plekken[i].label]));
 
   const toRow = (r: Rated): PlayerRow => {
@@ -20,8 +21,9 @@ export default async function SelectiePage() {
     const scores: Record<string, RoleScore> = {};
     const retrain: PlayerRow["retrain"] = {};
     for (const role of a.roles) {
-      // Beste plek binnen deze rol (een OCB links en rechts scoren gelijk).
-      const plek = role.plekken.find((k) => r.spots.has(k.n));
+      // Dezelfde rol op meer plekken: eerst waar hij staat, dan waar hij beide fases kent.
+      const can = role.plekken.filter((k) => r.spots.has(k.n));
+      const plek = can.find((k) => k === place.get(p.uid)) ?? can.find((k) => !phaseGap(p.positions, k)) ?? can[0];
       if (!plek) {
         const best = role.plekken.map((k) => retrainScore(p, k)).filter((x) => x != null).sort((x, y) => y.familiarity - x.familiarity)[0];
         if (best) retrain[role.key] = best;

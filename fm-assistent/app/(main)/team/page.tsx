@@ -83,8 +83,9 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
             {view === "later"
               ? "Verwachting met je huidige spelers: groei zoals in jouw save, PA als plafond, zonder huurlingen."
               : <>Kleur: <span className="text-[var(--good)]">top 25%</span> of <span className="text-[var(--critical)]">onderste 25%</span> van de basisspelers in de {compName}. Klik op een plek.</>}
+            {!a.isActiveTactic && a.lineupTactic && <> <strong className="text-[var(--critical)]">Je opstelling in de save past bij {a.lineupTactic}.</strong> Kies die links bij Tactiek als je die nu speelt.</>}
             {unsure.length > 0 && !selected && (
-              <> Je save geeft de rol van {unsure.map((p) => p.label).join(", ")} niet prijs; {unsure.every((p) => p.roleSource === "gepubliceerd") ? "ik gebruik de rollen van de maker op FM-Arena" : "daar tellen de gewichten van de positie"}. Klopt er een niet, klik dan op die plek.</>
+              <> Je save geeft de rol van {unsure.map((p) => p.label).join(", ")} niet prijs; {unsure.every((p) => p.roleSource === "gepubliceerd") ? "ik gebruik de rollen die bij deze tactiek horen" : "daar tellen de gewichten van de positie"}. Klopt er een niet, klik dan op die plek.</>
             )}
           </p>
         </section>

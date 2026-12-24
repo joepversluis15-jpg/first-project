@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabase/admin";
 import { focusOf, goalsOn, pctOn, type Analysis, type Save } from "./fm";
-import { codesFitSlot, explain, rangeScore, type Reason } from "./scoring";
+import { SECOND_POSITION, codesFitSlot, explain, rangeScore, type Reason } from "./scoring";
 import { blend, futureFromStars } from "./potential";
 import { cleanMoney, parseMoney, verdict, type Verdict } from "./verdict";
 import type { Plek, RoleKey } from "./tactic";
@@ -81,9 +81,9 @@ export function rateScout(s: Scout, a: Analysis): ScoutRating[] {
       // Een huurling is over drie jaar weg: zijn toekomst telt niet als norm.
       const starter = mine && x.score != null ? { now: x.score, future: mine.p.on_loan ? x.score : mine.spots.get(plek.n)?.future ?? x.score } : null;
       const reserve = Math.max(0, ...a.rated.filter((q) => !inXi.has(q.p.uid) && q.kind !== "verhuurd").map((q) => q.spots.get(plek.n)?.now ?? 0)) || null;
-      const wing = plek.slot === "MWBR" ? "MR" : plek.slot === "MWBL" ? "ML" : null;
+      const second = SECOND_POSITION[plek.slot];
       return [{
-        missing: wing && !s.codes.includes(wing) ? wing : null,
+        missing: second && !s.codes.includes(second) ? second : null,
         role, plek, now: r.mid, low: r.low, high: r.high, coverage: r.coverage, future, total: blend(r.mid, future, focus),
         pct: pctOn(a.comparisons.find((c) => c.plek === plek)!, r.mid),
         verdict: verdict({ now: r.mid, future }, starter, reserve, focus),

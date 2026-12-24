@@ -17,7 +17,7 @@ export type Plek = Spot & {
   role: string | null;
   roleSource: RoleSource;
   oopRole: string | null;
-  /** korte naam op het scherm: OCB, BPD, DM ... */
+  /** korte naam op het scherm: zoals in het spel, OCB, BCB, DM ... */
   code: string;
   /** met kant erbij als dezelfde rol vaker voorkomt: "OCB links" */
   label: string;
@@ -25,7 +25,7 @@ export type Plek = Spot & {
 
 export const ROLE_CODE: Record<string, string> = {
   "Ball-Playing Goalkeeper": "BPGK", "No-Nonsense Goalkeeper": "NGK", Goalkeeper: "GK",
-  "Centre-Back": "CB", "Ball-Playing Centre-Back": "BPD", "Overlapping Centre-Back": "OCB", "No-Nonsense Centre-Back": "NCB",
+  "Centre-Back": "CB", "Ball-Playing Centre-Back": "BCB", "Overlapping Centre-Back": "OCB", "No-Nonsense Centre-Back": "NCB",
   "Advanced Centre-Back": "ACB",
   "Full-Back": "FB", "Wing-Back": "WB", "Advanced Wing-Back": "AWB", "Inside Wing-Back": "IWB", "Inside Full-Back": "IFB",
   "Playmaking Wing-Back": "PWB",
@@ -33,7 +33,7 @@ export const ROLE_CODE: Record<string, string> = {
   "Box-To-Box Playmaker": "BBP", "Central Midfielder": "CM", "Channel Midfielder": "CHM", "Midfield Playmaker": "MP",
   "Advanced Playmaker": "AP", "Attacking Midfielder": "AM", "Free Role": "FR", "Second Striker": "SS",
   Winger: "W", "Inside Winger": "IW", "Wide Midfielder": "WM", "Inside Forward": "IF", "Wide Forward": "WF", "Wide Playmaker": "WP",
-  "Centre Forward": "CF", "Channel Forward": "CHF", "Deep-Lying Forward": "DLF", "False Nine": "F9", Poacher: "P", "Target Forward": "TF",
+  "Centre Forward": "CFD", "Channel Forward": "CHF", "Deep-Lying Forward": "DLF", "False Nine": "F9", Poacher: "P", "Target Forward": "TF",
 };
 
 /** Rollen waaruit je kunt kiezen als de save er een niet prijsgeeft. */
@@ -42,7 +42,7 @@ export const ROLE_OPTIONS: Record<string, string[]> = {
   DC: ["Centre-Back", "Ball-Playing Centre-Back", "Overlapping Centre-Back", "Advanced Centre-Back", "No-Nonsense Centre-Back"],
   D: ["Full-Back", "Wing-Back", "Advanced Wing-Back", "Inside Wing-Back", "Inside Full-Back", "Playmaking Wing-Back"],
   DM: ["Defensive Midfielder", "Deep-Lying Playmaker", "Box-To-Box Midfielder", "Half Back", "Box-To-Box Playmaker"],
-  MC: ["Central Midfielder", "Channel Midfielder", "Midfield Playmaker", "Advanced Playmaker", "Box-To-Box Midfielder"],
+  MC: ["Central Midfielder", "Channel Midfielder", "Attacking Midfielder", "Midfield Playmaker", "Advanced Playmaker", "Box-To-Box Midfielder"],
   M: ["Winger", "Wide Midfielder", "Inside Winger", "Wide Playmaker"],
   AM: ["Winger", "Inside Winger", "Inside Forward", "Wide Forward", "Wide Playmaker"],
   AMC: ["Attacking Midfielder", "Advanced Playmaker", "Channel Midfielder", "Free Role", "Second Striker"],
@@ -56,7 +56,14 @@ export function roleOptions(ip: string): string[] {
 // De maker zet de rollen erbij op FM-Arena; fmsave herkent ze niet allemaal in de save.
 // https://fm-arena.com/threads/trsh-3133-cwdwb.887/
 type Published = { ip: Record<string, string>; oop: Record<string, string> };
+// LXS: rollen uit Joeps tactiekscherm, de instructies per rol staan op https://fm-arena.com/threads/lxs-2143-v29-wb-wow.963/
+const LXS: Published = {
+  ip: { "GK-C": "Goalkeeper", "ML-L": "Winger", "MR-R": "Winger", "MC-L": "Attacking Midfielder", "MC-R": "Attacking Midfielder" },
+  oop: { "WBL-L": "Wing-Back", "WBR-R": "Wing-Back", "AML-L": "Wide Outlet Winger", "AMR-R": "Wide Outlet Winger" },
+};
 const PUBLISHED: Record<string, Published> = {
+  "LXS 2143 v29 WB WOW": LXS,
+  "LXS 2143 v29.61 WB WOW": LXS,
   "TRSH 3133 CWDWB": {
     ip: { "DC-L": "Overlapping Centre-Back", "DC-R": "Overlapping Centre-Back", "ML-L": "Winger", "MR-R": "Winger", "MC-C": "Channel Midfielder" },
     oop: {
@@ -69,10 +76,11 @@ const PUBLISHED: Record<string, Published> = {
 const BACKS = new Set(["DL", "DR", "WBL", "WBR"]);
 const SLOTS = new Set(Object.keys(SLOT_GROUP));
 
-/** De positie die telt voor de beoordeling. Breed met bal en back zonder bal is een wingslot. */
+/** De positie die telt voor de beoordeling. Breed met bal en back zonder bal is een wingslot; DM met bal en DC zonder bal is er ook een met twee posities. */
 function slotFor(ip: string, oop: string): Slot {
   const wide = /^A?M[LR]$/.test(ip);
   if (wide && BACKS.has(oop)) return ip.endsWith("L") ? "MWBL" : "MWBR";
+  if (ip === "DM" && oop === "DC") return "DMCB";
   return (SLOTS.has(ip) ? ip : "MC") as Slot;
 }
 
@@ -115,9 +123,9 @@ export type Selected = { slot: number; uid: number; sub: boolean };
 
 /**
  * De save zegt niet welke tactiek actief is. De opstelling verraadt het: bij de goede tactiek staan de
- * spelers op posities die ze kennen.
+ * spelers op posities die ze kennen. Bij gelijke stand (twee versies van dezelfde tactiek) wint je eigen keuze.
  */
-export function activeTactic(tactics: RawTactic[], selection: Selected[], positions: Map<number, Positions>): RawTactic | null {
+export function activeTactic(tactics: RawTactic[], selection: Selected[], positions: Map<number, Positions>, chosen?: string): RawTactic | null {
   let best: { t: RawTactic; fit: number } | null = null;
   for (const t of tactics) {
     const list = plekken(t);
@@ -125,7 +133,7 @@ export function activeTactic(tactics: RawTactic[], selection: Selected[], positi
       const plek = list.find((p) => p.n === s.slot);
       return sum + (plek ? eligibleFamiliarity(positions.get(s.uid), plek.slot) : 0);
     }, 0);
-    if (!best || fit > best.fit) best = { t, fit };
+    if (!best || fit > best.fit || (fit === best.fit && t.name === chosen)) best = { t, fit };
   }
   return best?.t ?? null;
 }

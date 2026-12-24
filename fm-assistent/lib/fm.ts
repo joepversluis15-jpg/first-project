@@ -287,6 +287,8 @@ export type Analysis = {
   tactics: string[];
   /** is dit de tactiek waar je opstelling in de save bij hoort? */
   isActiveTactic: boolean;
+  /** de tactiek waar je opstelling in de save het best bij past */
+  lineupTactic: string | null;
   plekken: Plek[];
   roles: RoleKey[];
   competition: Competition;
@@ -364,7 +366,7 @@ async function runAnalysis(save: Save): Promise<Analysis | null> {
   const [comps, clubs, { squad, loanedOut }, state] = await Promise.all([
     loadCompetitions(save), loadClubs(save), loadSquad(save), loadClubState(save),
   ]);
-  const active = activeTactic(state.tactics, state.selection, new Map(squad.map((p) => [p.uid, p.positions])));
+  const active = activeTactic(state.tactics, state.selection, new Map(squad.map((p) => [p.uid, p.positions])), save.settings.tactic);
   const tactic = state.tactics.find((t) => t.name === save.settings.tactic) ?? active ?? state.tactics[0] ?? null;
   const list = tactic ? plekken(tactic, save.settings.roles?.[tactic.name]) : fallbackPlekken(FORMATIONS[DEFAULT_FORMATION]);
 
@@ -432,7 +434,7 @@ async function runAnalysis(save: Save): Promise<Analysis | null> {
   }, current);
 
   return {
-    save, tactic, tactics: state.tactics.map((t) => t.name), isActiveTactic, plekken: list, roles: distinctRoles(list),
+    save, tactic, tactics: state.tactics.map((t) => t.name), isActiveTactic, lineupTactic: active?.name ?? null, plekken: list, roles: distinctRoles(list),
     competition, competitionReason: reason, competitions: comps,
     clubs: all, own, ownRank: all.indexOf(own) + 1, lineup, futureXi: later, comparisons, groupScores, norms, league,
     squad, loanedOut, rated, finances: state.finances,

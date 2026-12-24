@@ -6,7 +6,8 @@
 
 import { ROLE_EFFECTS, type RoleEffect } from "./role-tests.ts";
 
-export type Group = "GK" | "CB" | "FB" | "DM" | "CM" | "W" | "AMC" | "ST";
+export type Group = "GK" | "CB" | "FB" | "DM" | "DM/CB" | "CM" | "W" | "AMC" | "ST";
+/** Groepen die bij een positie van een speler horen; DM/CB hoort bij een plek in de tactiek en staat er dus niet tussen. */
 export const GROUPS: Group[] = ["GK", "CB", "FB", "DM", "CM", "W", "AMC", "ST"];
 
 export const GROUP_LABEL: Record<Group, string> = {
@@ -14,6 +15,7 @@ export const GROUP_LABEL: Record<Group, string> = {
   CB: "Centrale verdediger",
   FB: "Back / wingback",
   DM: "Verdedigende middenvelder",
+  "DM/CB": "Verdedigende middenvelder die als centrale verdediger verdedigt",
   CM: "Centrale middenvelder",
   W: "Vleugelspeler",
   AMC: "Aanvallende middenvelder",
@@ -37,17 +39,24 @@ const CM = Object.fromEntries(
   Object.entries(AM).map(([k, v]) => [k, Math.round((v + ((DM as Record<string, number>)[k] ?? 0)) * 50) / 100]),
 );
 
+const CB = {
+  jumping_reach: 0.4, acceleration: 0.38, pace: 0.27, stamina: 0.17, balance: 0.16, anticipation: 0.15,
+  strength: 0.12, concentration: 0.11, work_rate: WORK_RATE,
+};
+// DM met bal, middelste CB zonder bal. Niet getest: ook hier het midden tussen de twee.
+const DM_CB = Object.fromEntries(
+  [...new Set([...Object.keys(DM), ...Object.keys(CB)])].map((k) => [k, Math.round((((DM as Record<string, number>)[k] ?? 0) + ((CB as Record<string, number>)[k] ?? 0)) * 50) / 100]),
+);
+
 export const WEIGHTS: Record<Group, Record<string, number>> = {
   GK: { agility: 0.8, reflexes: 0.68, aerial_reach: 0.24, concentration: 0.13, acceleration: 0.13, handling: 0.09 },
-  CB: {
-    jumping_reach: 0.4, acceleration: 0.38, pace: 0.27, stamina: 0.17, balance: 0.16, anticipation: 0.15,
-    strength: 0.12, concentration: 0.11, work_rate: WORK_RATE,
-  },
+  CB,
   FB: {
     pace: 0.38, acceleration: 0.31, stamina: 0.27, anticipation: 0.15, dribbling: 0.14, strength: 0.12,
     concentration: 0.12, jumping_reach: 0.11, balance: 0.09, work_rate: WORK_RATE,
   },
   DM,
+  "DM/CB": DM_CB,
   CM,
   W: AM,
   AMC: AM,
@@ -187,18 +196,19 @@ export function explain(
 
 // ---------------------------------------------------------------- posities en opstellingen
 
-// MWBL/MWBR: wingslot zoals in Trinity, met bal op M(L/R) en zonder bal als back. Vraagt beide.
-export type Slot = "GK" | "DL" | "DC" | "DR" | "WBL" | "WBR" | "MWBL" | "MWBR" | "DM" | "MC" | "ML" | "MR" | "AML" | "AMC" | "AMR" | "ST";
+// MWBL/MWBR: wingslot, met bal op M(L/R) en zonder bal als back. Vraagt beide.
+// DMCB: met bal op DM, zonder bal tussen de centrale verdedigers. Vraagt ook beide.
+export type Slot = "GK" | "DL" | "DC" | "DR" | "WBL" | "WBR" | "MWBL" | "MWBR" | "DM" | "DMCB" | "MC" | "ML" | "MR" | "AML" | "AMC" | "AMR" | "ST";
 
 export const SLOT_GROUP: Record<Slot, Group> = {
-  GK: "GK", DC: "CB", DL: "FB", DR: "FB", WBL: "FB", WBR: "FB", MWBL: "FB", MWBR: "FB", DM: "DM", MC: "CM",
+  GK: "GK", DC: "CB", DL: "FB", DR: "FB", WBL: "FB", WBR: "FB", MWBL: "FB", MWBR: "FB", DM: "DM", DMCB: "DM/CB", MC: "CM",
   ML: "W", MR: "W", AML: "W", AMR: "W", AMC: "AMC", ST: "ST",
 };
 
 // Welke positiekennis (fmsave-sleutels) telt voor een plek; de hoogste wint.
 const SLOT_KEYS: Record<Exclude<Slot, "MWBL" | "MWBR">, string[]> = {
   GK: ["gk"], DC: ["dc"], DL: ["dl", "wbl"], DR: ["dr", "wbr"], WBL: ["wbl", "dl"], WBR: ["wbr", "dr"],
-  DM: ["dm"], MC: ["mc"], ML: ["ml", "aml"], MR: ["mr", "amr"], AML: ["aml", "ml"], AMR: ["amr", "mr"],
+  DM: ["dm"], DMCB: ["dm"], MC: ["mc"], ML: ["ml", "aml"], MR: ["mr", "amr"], AML: ["aml", "ml"], AMR: ["amr", "mr"],
   AMC: ["amc"], ST: ["stc"],
 };
 
@@ -214,7 +224,7 @@ export const FORMATIONS: Record<string, Slot[]> = {
 
 export const SLOT_LABEL: Record<Slot, string> = {
   GK: "GK", DL: "DL", DC: "DC", DR: "DR", WBL: "WBL", WBR: "WBR", MWBL: "M/WB L", MWBR: "M/WB R",
-  DM: "DM", MC: "MC", ML: "ML", MR: "MR", AML: "AML", AMC: "AMC", AMR: "AMR", ST: "ST",
+  DM: "DM", DMCB: "DM/CB", MC: "MC", ML: "ML", MR: "MR", AML: "AML", AMC: "AMC", AMR: "AMR", ST: "ST",
 };
 export const DEFAULT_FORMATION = "4-2-3-1";
 
@@ -242,7 +252,7 @@ export function eligibleFamiliarity(positions: Record<string, number> | null | u
 // telt de back-kant, net als in de beste elf.
 const SLOT_CODES: Record<Slot, string[]> = {
   GK: ["GK"], DC: ["DC"], DL: ["DL", "WBL"], DR: ["DR", "WBR"], WBL: ["WBL", "DL"], WBR: ["WBR", "DR"],
-  MWBL: ["DL", "WBL"], MWBR: ["DR", "WBR"], DM: ["DM"], MC: ["MC"], ML: ["ML", "AML"], MR: ["MR", "AMR"],
+  MWBL: ["DL", "WBL"], MWBR: ["DR", "WBR"], DM: ["DM"], DMCB: ["DM"], MC: ["MC"], ML: ["ML", "AML"], MR: ["MR", "AMR"],
   AML: ["AML", "ML"], AMR: ["AMR", "MR"], AMC: ["AMC"], ST: ["ST", "STC"],
 };
 
@@ -282,7 +292,7 @@ export function groupsForPositions(codes: string[]): Group[] {
 // spitsen het meest, dan aanvallende middenvelders, achterin weinig. Vanaf 16 meet hij niets, onder 10 wordt het voor
 // veldspelers niet erger. HarvestGreen vindt dezelfde volgorde, maar ziet voorin ook op 16 nog verlies: daar begint
 // de aftrek daarom al onder 18. Een keeper op 10 laat 0,42 goal per wedstrijd meer door.
-const AT_TEN: Record<Group, number> = { GK: 16, CB: 1.7, FB: 1.7, DM: 1.7, CM: 1.7, W: 2.5, AMC: 2.5, ST: 2.9 };
+const AT_TEN: Record<Group, number> = { GK: 16, CB: 1.7, FB: 1.7, DM: 1.7, "DM/CB": 1.7, CM: 1.7, W: 2.5, AMC: 2.5, ST: 2.9 };
 const FRONT = new Set<Group>(["W", "AMC", "ST"]);
 
 function knowledgeCost(familiarity: number, g: Group): number {
@@ -303,15 +313,18 @@ export function spotScore(p: Pick<Candidate, "attributes" | "positions">, spot: 
   return round2(Math.max(1, s - knowledgePenalty(eligibleFamiliarity(p.positions, spot.slot), spot.group, spot.role)));
 }
 
+/** De tweede positie die je op een plek met twee gezichten moet kennen, naast de positie die bepaalt of je er mag staan. */
+export const SECOND_POSITION: Partial<Record<Slot, string>> = { MWBL: "ML", MWBR: "MR", DMCB: "DC" };
+
 /**
- * Score voor jouw eigen spelers. Op een wingplek (met bal M, zonder bal back) telt de aftrek van beide
- * posities voor de helft. Voor andere clubs gebruiken we spotScore: die spelen jouw tactiek niet en leren dat dus ook niet.
+ * Score voor jouw eigen spelers. Op een plek met twee posities (wingplek, of DM die als CB verdedigt) telt de
+ * aftrek van beide voor de helft. Voor andere clubs gebruiken we spotScore: die spelen jouw tactiek niet en leren dat dus ook niet.
  */
 export function ownScore(p: Pick<Candidate, "attributes" | "positions">, spot: Spot): number | null {
-  const wing = spot.slot === "MWBR" ? "mr" : spot.slot === "MWBL" ? "ml" : null;
+  const second = SECOND_POSITION[spot.slot]?.toLowerCase();
   const s = groupScore(p.attributes, spot.group, spot.role);
-  if (!wing || s == null) return spotScore(p, spot);
-  const cost = [eligibleFamiliarity(p.positions, spot.slot), p.positions?.[wing] ?? 0].reduce((t, f) => t + knowledgePenalty(f, spot.group, spot.role), 0) / 2;
+  if (!second || s == null) return spotScore(p, spot);
+  const cost = [eligibleFamiliarity(p.positions, spot.slot), p.positions?.[second] ?? 0].reduce((t, f) => t + knowledgePenalty(f, spot.group, spot.role), 0) / 2;
   return round2(Math.max(1, s - cost));
 }
 
