@@ -272,6 +272,46 @@ def season_totals(stats, club_uid: int) -> list[dict]:
     return list(out.values())
 
 
+FRIENDLY = 131  # competitie-id van oefenduels, ook die tegen je eigen beloften
+
+
+def match_rows(fixtures, team_stats, player_stats, club_uid: int) -> list[dict]:
+    """Gespeelde officiële wedstrijden van je eerste elftal, met de cijfers en opstelling die de save nog heeft."""
+    out = {}
+    for f in fixtures:
+        home = f.home_club_uid == club_uid and f.home_team_slot == 0
+        away = f.away_club_uid == club_uid and f.away_team_slot == 0
+        if not f.played or f.date is None or f.competition_id == FRIENDLY or home == away:
+            continue
+        us, them = ("home", "away") if home else ("away", "home")
+        get = lambda side, k: getattr(f, f"{side}_{k}")  # noqa: B023, E731 -- meteen gebruikt
+        out[f.date, get(them, "team_id")] = {
+            "date": iso(f.date), "opponent_team_id": get(them, "team_id"), "opponent": get(them, "club_name") or "onbekend", "home": home,
+            "competition_id": f.competition_id, "goals_for": get(us, "goals"), "goals_against": get(them, "goals"),
+            "xg_for": None, "xg_against": None, "shots_for": None, "shots_against": None, "possession": None, "lineup": [],
+            "_us": get(us, "team_id"),
+        }
+    for x in team_stats:
+        for other, side in ((x.away_team_id, "for" if x.team_id == x.home_team_id else "against"), (x.home_team_id, "for" if x.team_id == x.away_team_id else "against")):
+            r = out.get((x.date, other))
+            if r is None or r["_us"] not in (x.home_team_id, x.away_team_id):
+                continue
+            r[f"xg_{side}"] = round(x.expected_goals, 2)
+            r[f"shots_{side}"] = x.shots
+            if side == "for":
+                r["possession"] = x.possession_percent
+    # Op datum, competitie en tegenstander: zo tellen ook spelers mee die inmiddels weg zijn.
+    for x in player_stats:
+        r = out.get((x.date, x.opponent_team_id))
+        if r is None or not x.has_stats or x.competition_id != r["competition_id"] or x.position is None:
+            continue
+        code = POS_CODE.get(x.position.raw.bit_length() - 1) if x.position.raw else None
+        if code:
+            r["lineup"].append({"uid": x.player_uid, "name": x.player_name, "code": code, "min": x.minutes or 0, "sub": x.entered_at_minute is not None,
+                                "g": x.goals or 0, "a": x.assists or 0, "r": round(x.rating, 1) if x.rating else None})
+    return [{k: v for k, v in out[key].items() if k != "_us"} for key in sorted(out)]
+
+
 def next_fixtures(rows, club_uid: int, today) -> list[dict]:
     """De eerste zes wedstrijden van je eerste elftal. De save bewaart sommige wedstrijden dubbel."""
     out = {}
@@ -416,7 +456,14 @@ def extract(path: Path) -> dict:
             for uid in needed if (c := clubs.get(uid))
         ]
 
+        try:
+            matches = match_rows(s.fixtures(), s.team_match_stats(), s.player_match_stats(), mc.club_uid)
+        except Exception as e:  # noqa: BLE001 -- zonder wedstrijden werkt de rest gewoon
+            log(f"  Wedstrijden niet gelezen: {type(e).__name__}: {str(e)[:120]}")
+            matches = []
+
         return {
+            "matches": matches,
             "save": {
                 "file_name": path.name,
                 "game_build": info.build,
@@ -517,6 +564,10 @@ def upload(db: Supabase, save_id: str, data: dict) -> int:
         log(f"  Geschiedenis: {n} eigen spelers")
     except Exception as e:  # noqa: BLE001 -- de sync zelf is al gelukt
         log(f"  Geschiedenis niet opgeslagen: {e}")
+    try:
+        log(f"  Wedstrijden: {write_matches(db, save_id, data.get('matches', []))}")
+    except Exception as e:  # noqa: BLE001
+        log(f"  Wedstrijden niet opgeslagen: {e}")
     return len(data["players"])
 
 
@@ -542,6 +593,17 @@ def write_history(db: Supabase, save_id: str, data: dict) -> int:
     rows = own_history_rows(save_id, data)
     db.insert("fm_player_history", rows, upsert=True)  # zelfde dag opnieuw gesynct: overschrijven
     return len(rows)
+
+
+def write_matches(db: Supabase, save_id: str, rows: list[dict]) -> int:
+    """De save houdt per speler maar ongeveer twintig wedstrijden vast. Is een opstelling onvolledig, dan blijft de eerder
+    opgeslagen opstelling staan en werken we alleen de rest bij."""
+    full = [{"save_id": save_id, **r} for r in rows if sum(not x["sub"] for x in r["lineup"]) >= 9]
+    part = [{"save_id": save_id, **{k: v for k, v in r.items() if k != "lineup"}} for r in rows if sum(not x["sub"] for x in r["lineup"]) < 9]
+    for batch in (full, part):
+        if batch:
+            db.insert("fm_matches", batch, upsert=True)
+    return len(full) + len(part)
 
 
 LOCK = Path(tempfile.gettempdir()) / "fm-assistent-sync.lock"

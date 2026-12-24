@@ -24,6 +24,7 @@ import { activeTactic, distinctRoles, phasesOf, fallbackPlekken, plekken, type P
 import { blend, declineAge, futureScore, isFocus, projectCa, type Focus, type Known } from "./potential";
 import { leagueProfile, type LeagueProfile } from "./profile";
 import type { Matchday } from "./matchday";
+import { seasonStart, type Match } from "./tactic-check";
 import { lastPlayed } from "./sync-status";
 
 export type Settings = {
@@ -244,6 +245,16 @@ export const loadClubState = cache((save: Save): Promise<ClubState> => bySync(`s
   if (error) throw new Error(error.message);
   return (data as ClubState | null) ?? { tactics: [], selection: [], season_stats: [], finances: null, matchday: null };
 }));
+
+/** Officiële wedstrijden van dit seizoen, oudste eerst. Na het terugladen van een oude save tellen latere wedstrijden niet mee. */
+export const loadMatches = cache(async (save: Save): Promise<Match[]> => {
+  const today = save.in_game_date ?? new Date().toISOString().slice(0, 10);
+  const { data, error } = await supabaseAdmin().from("fm_matches")
+    .select("date,opponent,home,competition_id,goals_for,goals_against,xg_for,xg_against,shots_for,shots_against,possession,lineup")
+    .eq("save_id", save.id).gte("date", seasonStart(today)).lte("date", today).order("date");
+  if (error) throw new Error(error.message);
+  return data as Match[];
+});
 
 // ---------------------------------------------------------------- analyse
 
