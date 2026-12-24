@@ -35,6 +35,8 @@ export type Settings = {
   roles?: Record<string, Record<string, string>>;
   focus?: Focus;
   plan?: { out: number[]; in: string[] };
+  /** afgevinkte stappen bij standaardsituaties */
+  setPieces?: string[];
 };
 
 export type Save = {
@@ -76,11 +78,13 @@ export type Player = {
   loan_end: string | null;
   sharpness: number | null;
   condition: number | null;
+  left_foot: number | null;
+  right_foot: number | null;
   reputation_current: number | null;
 };
 
 const PLAYER_COLS =
-  "uid,name,age,club_uid,club_name,team_slot,ca,pa,growth_tier,natural_positions,positions,attributes,personality,transfer_value,wage,contract_end,squad_status,on_loan,loan_parent_club_uid,loan_parent_club_name,loan_end,sharpness,condition,reputation_current";
+  "uid,name,age,club_uid,club_name,team_slot,ca,pa,growth_tier,natural_positions,positions,attributes,personality,transfer_value,wage,contract_end,squad_status,on_loan,loan_parent_club_uid,loan_parent_club_name,loan_end,sharpness,condition,left_foot,right_foot,reputation_current";
 
 // Competitie-id's uit de FM27-database (de save zelf bewaart geen namen).
 const COMPETITION_NAMES: Record<number, string> = {

@@ -6,6 +6,7 @@ import { requireOwner } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { SAVE_COOKIE, activeSave, listSaves, loadClubState, type Settings } from "@/lib/fm";
 import { isFocus } from "@/lib/potential";
+import { isStep } from "@/lib/set-pieces";
 import { roleOptions } from "@/lib/tactic";
 import { execFile, spawn } from "node:child_process";
 import path from "node:path";
@@ -109,6 +110,17 @@ export async function setRole(tacticName: string, n: number, role: string) {
   if (role) own[n] = role;
   else delete own[n];
   await saveSettings(save.id, { ...save.settings, roles: { ...save.settings.roles, [tacticName]: own } });
+}
+
+/** Stap van standaardsituaties afvinken of weer openzetten. */
+export async function setSetPieceStep(step: string, done: boolean) {
+  await requireOwner();
+  const save = await activeSave();
+  if (!save || !isStep(step)) return;
+  const steps = new Set(save.settings.setPieces ?? []);
+  if (done) steps.add(step);
+  else steps.delete(step);
+  await saveSettings(save.id, { ...save.settings, setPieces: [...steps] });
 }
 
 /** Transferplan: wie gaat (uid's van eigen spelers) en wie komt (id's van gescoute spelers). */

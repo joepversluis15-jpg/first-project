@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { localMode } from "./local.ts";
 
@@ -21,6 +21,16 @@ export async function unsyncedSaveTime(saveName: string, syncedAt: string | null
     return isBehind(mtime, syncedAt) ? mtime : null;
   } catch {
     return null; // bestand hernoemd of map anders: geen waarschuwing
+  }
+}
+
+/** Bestanden met standaardsituaties die al in de map van FM staan; null als de map hier niet te lezen is. */
+export async function setPieceFiles(): Promise<string[] | null> {
+  if (!localMode()) return null;
+  try {
+    return (await readdir(path.join(GAMES_DIR, "..", "set pieces"))).filter((f) => /\.fmf$/i.test(f));
+  } catch {
+    return null;
   }
 }
 
