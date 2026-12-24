@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Swap, button } from "../ui";
-import { Stars } from "./cards";
+import { Stars } from "./dossier";
 import { findPlayer, readScreenshot, saveReviewed, type Review } from "./actions";
 
 type Item = { id: number; state: "bezig" | "controle" | "fout"; message?: string; players: Review[]; preview: string };

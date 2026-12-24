@@ -71,7 +71,7 @@ export function Radar({ axes, other, names, compact }: { axes: Axis[]; other?: A
           ? other
             ? <>{active.label}: {names?.[0]} is beter dan {active.pct}%, {names?.[1]} dan {other[on!].pct}% van de basisspelers</>
             : <><strong className="text-[var(--text-primary)]">{active.label}</strong>: beter dan {active.pct}% van de basisspelers{active.parts.length > 0 && <><br />{active.parts.map((p) => `${p.label} ${num(p.value)} (${p.pct}%)`).join(" · ")}</>}</>
-          : compact ? <>Streeplijn = de middelste basisspeler. Percentage = van zoveel is hij beter.</>
+          : compact ? other ? <>Streeplijn = de middelste basisspeler in je competitie.</> : <>Streeplijn = de middelste basisspeler. Percentage = van zoveel is hij beter.</>
           : <>Streeplijn = de middelste basisspeler op deze positie, buitenrand = de beste.{!other && <><br />Het percentage: van zoveel basisspelers is hij beter.</>}</>}
       </figcaption>
     </figure>

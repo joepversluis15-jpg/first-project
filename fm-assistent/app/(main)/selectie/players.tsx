@@ -8,7 +8,7 @@ import { money, nl } from "@/lib/format";
 import { attrLabel } from "@/lib/attributes";
 import { growthNote } from "@/lib/potential";
 import { Ability, PlayerRadar, Spread } from "../graphics";
-import { Reasons, Ring, Score, button, chip, pctColor } from "../ui";
+import { Fold, Reasons, Ring, Score, button, chip, pctColor } from "../ui";
 
 export type RoleScore = {
   now: number; future: number; total: number; pct: number | null; futurePct: number | null; reasons: Reason[]; note: string | null;
@@ -211,20 +211,6 @@ function Level({ pct }: { pct: number | null }) {
 }
 
 type Part = "waarom" | "competitie" | "groei" | "contract";
-
-/** Eén regel met de kern; de rest zie je na een klik. */
-function Fold({ title, brief, tone, open, onToggle, children }: { title: string; brief: string; tone?: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
-  return (
-    <div className="border-t border-[var(--border)]">
-      <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-[var(--hover)]">
-        <span className="shrink-0 font-semibold">{title}</span>
-        <span className="ml-auto truncate text-[var(--text-secondary)]" style={{ color: tone }}>{brief}</span>
-        <svg viewBox="0 0 12 12" className={`size-3 shrink-0 text-[var(--text-muted)] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      </button>
-      {open && <div className="px-3 pb-2.5 pt-0.5">{children}</div>}
-    </div>
-  );
-}
 
 /** Eén speler in het kort; elk onderdeel klapt open. Er is er één tegelijk open, en die blijft open bij de volgende speler. */
 function Dossier({ r, roles, initial, competition, open, toggle }: { r: PlayerRow; roles: Role[]; initial: string | null; competition: string; open: Part | null; toggle: (p: Part) => void }) {

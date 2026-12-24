@@ -10,6 +10,7 @@ const ICONS = {
   groei: "M3.500 17 9.500 11l4 4 7-7.500M15.500 7.500h5v5",
   ster: "m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z",
   schild: "M12 3.500 19.500 6v5.500c0 4.500-3 7.500-7.500 9-4.500-1.500-7.500-4.500-7.500-9V6z",
+  geld: "M3.5 7h17v11h-17zM12 9.8a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4M6.500 12.500h.1M17.500 12.500h.1",
   let: "M12 4 21.500 20h-19zM12 10v4.500M12 17.200v.1",
 } as const;
 export type IconName = keyof typeof ICONS;
@@ -133,6 +134,20 @@ export function Reasons({ reasons, max = 4 }: { reasons: Reason[]; max?: number 
         );
       })}
     </ul>
+  );
+}
+
+/** Eén regel met de kern; de rest zie je na een klik. */
+export function Fold({ title, brief, tone, open, onToggle, children }: { title: string; brief: string; tone?: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+  return (
+    <div className="border-t border-[var(--border)]">
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-[var(--hover)]">
+        <span className="shrink-0 font-semibold">{title}</span>
+        <span className="ml-auto truncate text-[var(--text-secondary)]" style={{ color: tone }}>{brief}</span>
+        <svg viewBox="0 0 12 12" className={`size-3 shrink-0 text-[var(--text-muted)] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      {open && <div className="px-3 pb-2.5 pt-0.5">{children}</div>}
+    </div>
   );
 }
 
