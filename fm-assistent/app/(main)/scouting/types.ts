@@ -1,5 +1,6 @@
 import type { Axis } from "@/lib/profile";
 import type { Reason } from "@/lib/scoring";
+import type { RoleScore } from "@/lib/scouted";
 import type { Verdict } from "@/lib/verdict";
 
 export type CardRating = {
@@ -11,6 +12,7 @@ export type CardData = {
   id: string; uid: number | null; name: string; age: number | null; club: string | null; positions: string;
   caStars: number | null; paStars: number | null; shortlist: boolean; note: string; price: string | null; amount: number | null;
   /** per week */ wage: string | null; wageAmount: number | null; contractEnd: string | null; seen: string; inPlan: boolean;
+  /** elke rol van je tactiek, ook waar hij volgens het rapport niet speelt */ every: RoleScore[];
   ratings: CardRating[]; facts: [string, string][]; scoutNote: string | null;
   /** waarom hij geen score heeft, voor als er geen beoordelingen zijn */
   unrated: string;

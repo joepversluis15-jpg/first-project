@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { REAL_GAIN, perMillion } from "@/lib/market";
 import { money, nl, signed } from "@/lib/format";
 import { Icon, Score, button, chip, type IconName } from "../ui";
 import { Board } from "./board";
 import { Dossier } from "./dossier";
+import { EveryRole } from "./every-role";
 import { MarketMap } from "./map";
 import { Upload, type Key } from "./upload";
 import { deleteScouted, restoreScouted, updateScouted, type Saved } from "./actions";
@@ -37,6 +38,9 @@ export function Cards({ keys, cards: all, roles, initialRole, focus, money: budg
   const [fresh, setFresh] = useState<Saved[]>([]);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [undo, setUndo] = useState<{ id: string; name: string }[]>([]);
+  /** Spelers waarvan alle rollen uitgeklapt staan. */
+  const [wide, setWide] = useState<ReadonlySet<string>>(new Set());
+  const unfold = (id: string) => setWide((w) => { const n = new Set(w); if (!n.delete(id)) n.add(id); return n; });
   const [failed, setFailed] = useState<string | null>(null);
   const [, start] = useTransition();
   const cards = useMemo(() => all.filter((c) => !hidden.has(c.id)), [all, hidden]);
@@ -183,7 +187,7 @@ export function Cards({ keys, cards: all, roles, initialRole, focus, money: budg
             <section className="card overflow-x-auto px-3 py-1.5">
               <table className="dt table-fixed" style={{ minWidth: "50rem" }}>
                 <colgroup>
-                  <col style={{ width: "2rem" }} /><col />{["2.8rem", "4.4rem", "3.6rem", "4.1rem", "8.3rem", "8.2rem", "4.4rem"].map((width, i) => <col key={i} style={{ width }} />)}
+                  <col style={{ width: "2rem" }} /><col />{["2.8rem", "5.2rem", "3.6rem", "4.1rem", "7.8rem", "8.2rem", "4.4rem"].map((width, i) => <col key={i} style={{ width }} />)}
                 </colgroup>
                 <thead>
                   <tr>
@@ -191,7 +195,7 @@ export function Cards({ keys, cards: all, roles, initialRole, focus, money: budg
                   </tr>
                 </thead>
                 <tbody>
-                  {fits.slice(0, limit).map(({ c, r }) => <Row key={c.id} c={c} r={r!} top={top} isNew={fresh.some((s) => s.id === c.id)} on={current?.c.id === c.id} onPick={() => pick(c.id, r!.key)} />)}
+                  {fits.slice(0, limit).map(({ c, r }) => <Row key={c.id} c={c} r={r!} top={top} isNew={fresh.some((s) => s.id === c.id)} on={current?.c.id === c.id} open={wide.has(c.id)} onOpen={() => unfold(c.id)} onPick={() => pick(c.id, r!.key)} />)}
                 </tbody>
               </table>
             </section>
@@ -212,10 +216,13 @@ export function Cards({ keys, cards: all, roles, initialRole, focus, money: budg
           <summary className="cursor-pointer text-xs text-[var(--text-secondary)]">{rest.length === 1 ? "1 speler" : `${rest.length} spelers`} zonder score</summary>
           <ul className="mt-2 flex flex-col gap-1 text-xs">
             {rest.map(({ c }) => (
-              <li key={c.id} className="flex items-center gap-2">
-                <span className="font-medium">{c.name}</span>
+              <li key={c.id}>
+                <div className="flex items-center gap-2">
+                <button type="button" aria-expanded={wide.has(c.id)} title={`Alle rollen van ${c.name}`} className="flex items-center gap-1 font-medium hover:text-[var(--accent)]" onClick={() => unfold(c.id)}>{c.name} <Chevron open={wide.has(c.id)} /></button>
                 <span className="text-[var(--text-muted)]">{[c.age, c.club, c.unrated].filter(Boolean).join(" · ")}</span>
                 <button type="button" className="text-[var(--text-muted)] hover:text-[var(--critical)]" aria-label={`${c.name} verwijderen`} onClick={() => remove(c.id, c.name)}>Verwijder</button>
+                </div>
+                {wide.has(c.id) && <div className="card mt-1 px-3 py-1.5"><EveryRole c={c} wide /></div>}
               </li>
             ))}
           </ul>
@@ -225,11 +232,12 @@ export function Cards({ keys, cards: all, roles, initialRole, focus, money: budg
   );
 }
 
-function Row({ c, r, top, isNew, on, onPick }: { c: CardData; r: CardRating; top: number; isNew: boolean; on: boolean; onPick: () => void }) {
+function Row({ c, r, top, isNew, on, open, onOpen, onPick }: { c: CardData; r: CardRating; top: number; isNew: boolean; on: boolean; open: boolean; onOpen: () => void; onPick: () => void }) {
   const [pending, start] = useTransition();
   const unknown = <span className="font-normal text-[var(--text-muted)]">onbekend</span>;
   const d = r.verdict.diff;
   return (
+    <Fragment>
     <tr className="cursor-pointer" aria-selected={on} onClick={onPick}>
       <td className="!px-1 text-center">
         <button type="button" className="text-[15px] leading-none text-[var(--text-muted)] hover:text-[var(--series-4)]" aria-pressed={c.shortlist} disabled={pending} title={c.shortlist ? "Van shortlist halen" : "Op shortlist zetten"} aria-label={`${c.name} op shortlist`} style={c.shortlist ? { color: "var(--series-4)" } : undefined}
@@ -242,7 +250,11 @@ function Row({ c, r, top, isNew, on, onPick }: { c: CardData; r: CardRating; top
         <span className="ml-2 text-xs text-[var(--text-muted)]">{c.club}</span>
       </td>
       <td className="num text-[var(--text-secondary)]">{c.age ?? "–"}</td>
-      <td className="truncate text-xs text-[var(--text-secondary)]">{r.label}</td>
+      <td className="!px-1 text-xs">
+        <button type="button" aria-expanded={open} title={`Alle rollen van ${c.name}`} className="flex w-full items-center gap-1 rounded-md px-1 py-0.5 text-left text-[var(--text-secondary)] hover:bg-[var(--tint)] hover:text-[var(--accent)]" onClick={(e) => { e.stopPropagation(); onOpen(); }}>
+          <span className="truncate">{r.label}</span><Chevron open={open} />
+        </button>
+      </td>
       <td className="num"><Score value={r.now} pct={r.pct} /></td>
       <td className="num">{r.future == null ? <span className="text-[var(--text-muted)]" title="Vul in het dossier zijn sterren in">?</span> : <Score value={r.future} pct={r.futurePct} />}</td>
       <td title={r.starter ? `${r.verdict.label}: ${signed(d)} op ${r.starter}` : r.verdict.label}>
@@ -254,8 +266,14 @@ function Row({ c, r, top, isNew, on, onPick }: { c: CardData; r: CardRating; top
       <td className="num">{c.price ?? unknown}</td>
       <td className="num">{c.wageAmount != null ? money(c.wageAmount) : unknown}</td>
     </tr>
+    {open && <tr><td colSpan={9} className="!bg-[var(--surface-2)] !px-3 !pb-2"><EveryRole c={c} wide /></td></tr>}
+    </Fragment>
   );
 }
+
+const Chevron = ({ open }: { open: boolean }) => (
+  <svg viewBox="0 0 12 12" className={`ml-auto size-3 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+);
 
 /** Eén regel boven de lijst: wat kun je uitgeven, wie springt eruit, en waar heb je nog weinig keuze. */
 function Summary({ cards, roles, budget, onPick, onRole }: { cards: CardData[]; roles: RoleSpot[]; budget: Budget; onPick: (x: Fit) => void; onRole: (key: string) => void }) {

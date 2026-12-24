@@ -9,9 +9,10 @@ import { setPlan } from "../actions";
 import { Radar } from "../graphics";
 import { Fold, Reasons, Ring, button, chip, pctColor } from "../ui";
 import { updateScouted } from "./actions";
+import { EveryRole } from "./every-role";
 import { TONE, last, month, type Budget, type CardData, type PlanIds, type RoleSpot } from "./types";
 
-type Part = "tegenover" | "waarom" | "geld" | "rapport";
+type Part = "rollen" | "tegenover" | "waarom" | "geld" | "rapport";
 // Blijft staan als je een andere speler kiest: het dossier wordt per speler opnieuw opgebouwd.
 let lastOpen: Part | null = "tegenover";
 
@@ -67,6 +68,9 @@ export function Dossier({ c, roleKey, onRole, spots, focus, budget, plan, onRemo
         {r.missing && <p className="mt-1.5 text-xs text-[var(--critical)]">{r.missing} staat niet bij zijn posities. Tot hij die leert, valt hij lager uit.</p>}
       </div>
 
+      <Fold title="Alle rollen in je tactiek" brief={c.every.length ? `beste: ${c.every[0].label} ${nl(c.every[0].score, 1)}` : ""} {...fold("rollen")}>
+        <EveryRole c={c} />
+      </Fold>
       <Fold title={mine ? `Tegenover ${mine}` : "Tegenover de competitie"} brief={r.starter ? `nu ${signed(r.goals)} doelsaldo` : ""} tone={r.starter ? (r.goals >= 0 ? "var(--good)" : "var(--critical)") : undefined} {...fold("tegenover")}>
         <Radar compact axes={r.radar.him} other={r.radar.mine ?? undefined} names={mine ? [last(c.name), mine] : undefined} />
       </Fold>

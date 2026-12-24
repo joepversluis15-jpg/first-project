@@ -1,5 +1,5 @@
 import { activeSave, analyze, focusOf, pctOn } from "@/lib/fm";
-import { loadScouted, priceOf, rateScout, starterOn, whyUnrated } from "@/lib/scouted";
+import { loadScouted, priceOf, everyRole, rateScout, starterOn, whyUnrated } from "@/lib/scouted";
 import { countingAxes } from "@/lib/profile";
 import { parseMoney } from "@/lib/verdict";
 import { GROUP_LABEL, WEIGHTS, roleWeights } from "@/lib/scoring";
@@ -55,7 +55,7 @@ export default async function ScoutingPage({ searchParams }: PageProps<"/scoutin
         ...(s.recommendation ? [["Advies scout", s.recommendation] as [string, string]] : []),
         ["Bijgewerkt", shortDate(s.updated_at.slice(0, 10))],
       ],
-      scoutNote: s.notes, unrated: whyUnrated(s, a),
+      scoutNote: s.notes, unrated: whyUnrated(s, a), every: everyRole(s, a),
     };
   });
 

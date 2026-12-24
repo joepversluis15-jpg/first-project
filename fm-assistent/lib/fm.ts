@@ -20,7 +20,7 @@ import {
   type Group,
   type XiSlot,
 } from "./scoring";
-import { activeTactic, distinctRoles, fallbackPlekken, plekken, type Plek, type RawTactic, type RoleKey, type Selected } from "./tactic";
+import { activeTactic, distinctRoles, phasesOf, fallbackPlekken, plekken, type Plek, type RawTactic, type RoleKey, type Selected } from "./tactic";
 import { blend, declineAge, futureScore, isFocus, projectCa, type Focus, type Known } from "./potential";
 import { leagueProfile, type LeagueProfile } from "./profile";
 import { lastPlayed } from "./sync-status";
@@ -261,6 +261,8 @@ export type SlotComparison = {
   index: number;
   plek: Plek;
   leagueScores: number[];
+  /** dezelfde basisspelers, maar beoordeeld op de positie met bal en zonder bal */
+  phaseScores: { ip: number[]; oop: number[] };
   p25: number;
   median: number;
   p75: number;
@@ -406,8 +408,10 @@ async function runAnalysis(save: Save): Promise<Analysis | null> {
   const comparisons = list.map((plek, index): SlotComparison => {
     // Alle basisspelers op die positie, beoordeeld op jouw rol.
     const leagueScores = (starters[plek.group] ?? []).map((p) => groupScore(p.attributes, plek.group, plek.role)).filter((x): x is number => x != null);
+    const inPhase = ({ group, role }: { group: Group; role: string | null }) => (starters[plek.group] ?? []).map((p) => groupScore(p.attributes, group, role)).filter((x): x is number => x != null);
+    const [ip, oop] = phasesOf(plek);
     return {
-      index, plek, leagueScores,
+      index, plek, leagueScores, phaseScores: { ip: inPhase(ip), oop: inPhase(oop) },
       p25: quantile(leagueScores, 0.25), median: quantile(leagueScores, 0.5), p75: quantile(leagueScores, 0.75),
       best: leagueScores.length ? Math.max(...leagueScores) : NaN,
     };

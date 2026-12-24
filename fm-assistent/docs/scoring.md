@@ -20,6 +20,12 @@ in de score van nu: bij gelijke attributen doet CA in de tests niets.
    een wingplek (met bal M, zonder bal back) telt de aftrek van beide posities voor de helft.
 5. **Kleur.** Groen is de top 25% en rood de onderste 25% van de basisspelers op die positie in je competitie.
 
+## Alle rollen (Scouting)
+
+Per plek in je tactiek een score met bal en een zonder bal, elk met de gewichten van de positie in die fase. FM leest
+positiekennis ook per fase (caiograco, FM-Arena thread 140). Hier gaat niets af voor positiekennis, want die controleert
+Joep zelf in FM. De roltest ging over rollen met bal, dus zonder bal telt alleen de positie.
+
 ## Later en Totaal
 
 - **Over 3 jaar (eigen spelers):** CA groeit per leeftijd zoals gemeten in de Leicester-save (53 spelers, juli 2028 tot

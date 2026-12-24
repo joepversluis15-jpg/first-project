@@ -4,7 +4,8 @@ import { focusOf, goalsOn, pctOn, type Analysis, type Save } from "./fm";
 import { SECOND_POSITION, codesFitSlot, codesFromText, explain, rangeScore, type Reason } from "./scoring";
 import { blend, futureFromStars } from "./potential";
 import { cleanMoney, parseMoney, verdict, type Verdict } from "./verdict";
-import type { Plek, RoleKey } from "./tactic";
+import { phasesOf, type Plek, type RoleKey } from "./tactic";
+import { percentile } from "./scoring";
 
 type Range = { min: number; max: number };
 type Row = {
@@ -94,6 +95,37 @@ export function rateScout(s: Scout, a: Analysis): ScoutRating[] {
       }];
     })
     .sort((p, q) => q.verdict.diff - p.verdict.diff);
+}
+
+export type PhaseScore = { codes: string; role: string | null; score: number; pct: number | null; natural: boolean };
+export type RoleScore = {
+  key: string; label: string; role: string | null; score: number; low: number; high: number; pct: number | null; ip: PhaseScore; oop: PhaseScore;
+  /** verschil nu met jouw zwakste basisspeler op deze rol */ starter: string | null; diff: number | null;
+};
+
+/** Zijn kale score op elke rol van je tactiek, ook waar hij niet speelt: geen aftrek voor positiekennis. */
+export function everyRole(s: Scout, a: Analysis): RoleScore[] {
+  const own = new Set(s.codes.map((c) => (c === "STC" ? "ST" : c)));
+  return a.roles.flatMap((role): RoleScore[] => {
+    const { plek, x } = starterOn(a, role);
+    const total = rangeScore(s.attributes, plek.group, plek.role);
+    const league = a.comparisons.find((c) => c.plek === plek)!;
+    const phase = (i: 0 | 1): PhaseScore | null => {
+      const { group, role: r } = phasesOf(plek)[i];
+      const v = rangeScore(s.attributes, group, r);
+      if (!v) return null;
+      const codes = [...new Set(role.plekken.map((p) => phasesOf(p)[i].code))];
+      const norm = league.phaseScores[i ? "oop" : "ip"];
+      const names = [...new Set(role.plekken.map((p) => (i ? p.oopRole : p.role)).filter((n) => n != null))];
+      return { codes: codes.join("/"), role: names.join(" / ") || null, score: v.mid, pct: norm.length ? percentile(v.mid, norm) : null, natural: codes.some((c) => own.has(c)) };
+    };
+    const ip = phase(0), oop = phase(1);
+    if (!total || !ip || !oop) return [];
+    return [{
+      key: role.key, label: role.label, role: role.role, score: total.mid, low: total.low, high: total.high, pct: pctOn(league, total.mid), ip, oop,
+      starter: x.player?.name ?? null, diff: x.score == null ? null : total.mid - x.score,
+    }];
+  }).sort((p, q) => q.score - p.score);
 }
 
 /** Waarom een gescoute speler geen score heeft. */

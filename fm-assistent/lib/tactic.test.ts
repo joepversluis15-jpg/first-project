@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeTactic, distinctRoles, plekken, type RawSlot, type RawTactic, phaseGap } from "./tactic.ts";
+import { activeTactic, distinctRoles, phasesOf, plekken, type RawSlot, type RawTactic, phaseGap } from "./tactic.ts";
 
 const s = (n: number, ip: string, ip_side: string, ip_role: string | null, oop = ip, oop_side = ip_side): RawSlot =>
   ({ n, ip, ip_side, ip_role, oop, oop_side, oop_role: null });
@@ -88,4 +88,11 @@ test("two versions with the same positions: your own choice decides", () => {
   const positions = new Map<number, Record<string, number>>([[1, { dm: 20 }], [2, { dc: 20 }]]);
   assert.equal(activeTactic(both, selection, positions, "LXS 2143 v29.61 WB WOW")!.name, "LXS 2143 v29.61 WB WOW");
   assert.equal(activeTactic(both, selection, positions, "TRSH 3133 CWDWB")!.name, "LXS 2143 v29 WB WOW");
+});
+
+test("a spot is judged on its position in each phase", () => {
+  const of = (ip: string, oop: string, role: string | null) => phasesOf({ ip, oop, role }).map((p) => [p.code, p.group, p.role]);
+  assert.deepEqual(of("DM", "DC", "Defensive Midfielder"), [["DM", "DM", "Defensive Midfielder"], ["DC", "CB", null]]);
+  assert.deepEqual(of("ML", "WBL", "Winger"), [["ML", "W", "Winger"], ["WBL", "FB", null]]);
+  assert.deepEqual(of("ST", "AMC", "Centre Forward"), [["ST", "ST", "Centre Forward"], ["AMC", "AMC", null]]);
 });

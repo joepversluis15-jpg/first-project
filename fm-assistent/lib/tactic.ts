@@ -152,6 +152,13 @@ export function distinctRoles(list: Plek[]): RoleKey[] {
   return out;
 }
 
+export type Phase = { code: string; role: string | null; group: Group };
+/** De twee posities van een plek. De roltest ging over rollen met bal, dus zonder bal telt alleen de positie. */
+export function phasesOf(p: Pick<Plek, "ip" | "oop" | "role">): [Phase, Phase] {
+  const group = (code: string): Group => SLOT_GROUP[(SLOTS.has(code) ? code : "MC") as Slot];
+  return [{ code: p.ip, role: p.role, group: group(p.ip) }, { code: p.oop, role: null, group: group(p.oop) }];
+}
+
 /** Positie waar een speler op deze plek staat zonder bal, als dat een andere is. */
 export const otherPhase = (p: Plek) => (p.oop !== p.ip ? p.oop : null);
 const FAM_KEY: Record<string, string> = { ST: "stc" };
