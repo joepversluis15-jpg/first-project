@@ -3,7 +3,7 @@
 from datetime import date
 from types import SimpleNamespace as NS
 
-from fm_sync import bans, injuries, next_fixtures
+from fm_sync import bans, injuries, next_fixtures, promises
 
 TODAY = date(2030, 1, 16)
 
@@ -31,3 +31,9 @@ def test_only_open_injuries_of_own_players():
 def test_bans_of_own_players():
     rows = [NS(player_uid=1, scope=NS(value="competition"), competition_id=7), NS(player_uid=9, scope=NS(value="nation"), competition_id=None)]
     assert bans(rows, {1}) == [{"uid": 1, "scope": "competition", "competition_id": 7}]
+
+
+def test_promises_of_own_players():
+    r = lambda uid, label, raw: NS(player_uid=uid, kind=NS(label=NS(name=label, value=raw if label != "UNKNOWN" else -1), raw=raw), deadline=date(2030, 9, 3))  # noqa: E731
+    rows = [r(1, "PLAYING_TIME", 1), r(2, "UNKNOWN", 25), r(9, "PLAYING_TIME", 1)]
+    assert promises(rows, {1, 2}) == [{"uid": 1, "kind": "PLAYING_TIME", "due": "2030-09-03"}, {"uid": 2, "kind": "25", "due": "2030-09-03"}]

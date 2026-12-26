@@ -4,8 +4,10 @@ import { SECOND_POSITION, ownScore, type Candidate, type Spot, type XiSlot } fro
 export type Fixture = { date: string; competition_id: number | null; home: boolean; opponent: string };
 export type Injury = { uid: number; back: string; type: string | null };
 export type Ban = { uid: number; scope: string; competition_id: number | null };
+/** Een belofte aan een speler; `kind` is de naam uit fmsave, of het nummer als die de soort niet kent. */
+export type Promised = { uid: number; kind: string; due: string | null };
 /** Een onderdeel dat de sync niet kon lezen is null. */
-export type Matchday = { fixtures: Fixture[] | null; injuries: Injury[] | null; bans: Ban[] | null };
+export type Matchday = { fixtures: Fixture[] | null; injuries: Injury[] | null; bans: Ban[] | null; /** ontbreekt bij een sync van voor deze functie */ promises?: Promised[] | null };
 
 // Punten Pace en Acceleration die een speler mist, gemeten door caiograco met één selectie (dus ruw).
 // https://fm-arena.com/threads/inside-the-fm27-match-engine-how-it-actually-works.140/

@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { activeSave, analyze, competitionName, goalsOn, type Analysis, type Player } from "@/lib/fm";
 import { MIN_FAMILIARITY, bestEleven, eligibleFamiliarity, ownScore, type XiSlot } from "@/lib/scoring";
-import { injuryTest, places } from "@/lib/depth";
+import { places } from "@/lib/depth";
 import { absentees, changes, crossed, daysBetween, speedLost, todayScore, upcoming, type Absent, type Fixture } from "@/lib/matchday";
 import { nl, pct10k, shortDate } from "@/lib/format";
 import { Card, Stats, chip } from "../../ui";
 import { Pitch, lastName, type Phase, type Tile } from "../pitch";
+import { BenchRow } from "../bench";
 import { TeamTabs } from "../tabs";
 
 // Zoveel scorepunten onder zijn fitte niveau. Een verschil onder 0,3 is ruis.
@@ -94,9 +95,9 @@ export default async function WedstrijdPage({ searchParams }: PageProps<"/team/w
         <div className="flex flex-col gap-3 lg:col-span-2">
           {selected >= 0 && <SpotToday a={a} index={selected} xi={xi} gone={gone} rest={rest} toggle={toggle} close={href({ plek: null })} />}
           <Changes a={a} swaps={swaps} base={base} best={best} gone={absent} rest={rest} toggle={toggle} />
-          {selected < 0 && <Bench a={a} players={available} best={best} />}
         </div>
       </div>
+      <BenchRow a={a} xi={xi} players={available} today compare={!!mine} />
       <div className="grid items-start gap-3 lg:grid-cols-3">
         <Card title="Niet beschikbaar">
           {!a.matchday && <p className="text-sm text-[var(--text-secondary)]">Klik op Sync om blessures en schorsingen te lezen.</p>}
@@ -176,28 +177,6 @@ function Row({ tag, color, p, text, right }: { tag: string; color: string; p: Pl
       </span>
       {right}
     </li>
-  );
-}
-
-/** Per basisspeler wie hem tijdens de wedstrijd het best vervangt. */
-function Bench({ a, players, best }: { a: Analysis; players: Player[]; best: XiSlot<Player>[] }) {
-  // De keeper wissel je niet om vermoeidheid. Minste conditie bovenaan.
-  const rows = injuryTest(players, a.plekken, todayScore, best)
-    .filter((c) => c.starter && c.incoming && a.plekken[c.index].group !== "GK")
-    .sort((x, y) => (x.starter!.condition ?? 10000) - (y.starter!.condition ?? 10000)).slice(0, 5);
-  return (
-    <Card title="Eerste wissels" sub="Je minst fitte basisspelers en wie er dan in komt.">
-      <ul className="flex flex-col gap-1">
-        {rows.map((c) => (
-          <li key={c.index} className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-3 text-sm">
-            <span className="truncate text-xs text-[var(--text-secondary)]">{a.plekken[c.index].label}</span>
-            <span className="truncate">
-              {lastName(c.starter!.name)} <span className="tabular text-xs text-[var(--text-muted)]">{pct10k(c.starter!.condition)}</span> → <strong className="font-semibold">{lastName(c.incoming!.player.name)}</strong> <span className="tabular text-xs text-[var(--text-muted)]">{pct10k(c.incoming!.player.condition)}{c.moves.length ? ", met schuiven" : ""}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Card>
   );
 }
 

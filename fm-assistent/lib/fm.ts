@@ -332,6 +332,8 @@ export type Analysis = {
   finances: Finances | null;
   /** programma, blessures en schorsingen; null bij een sync van voor deze functie */
   matchday: Matchday | null;
+  /** de bank in je save; leeg als die niet bij deze tactiek hoort */
+  subs: number[];
 };
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -459,7 +461,7 @@ async function runAnalysis(save: Save): Promise<Analysis | null> {
     save, tactic, tactics: state.tactics.map((t) => t.name), isActiveTactic, lineupTactic: active?.name ?? null, plekken: list, roles: distinctRoles(list),
     competition, competitionReason: reason, competitions: comps,
     clubs: all, own, ownRank: all.indexOf(own) + 1, lineup, futureXi: later, comparisons, groupScores, norms, league,
-    squad, loanedOut, rated, finances: state.finances, matchday: state.matchday,
+    squad, loanedOut, rated, finances: state.finances, matchday: state.matchday, subs: lineup ? state.selection.filter((s) => s.sub).map((s) => s.uid) : [],
   };
 }
 

@@ -20,11 +20,34 @@ in de score van nu: bij gelijke attributen doet CA in de tests niets.
    een wingplek (met bal M, zonder bal back) telt de aftrek van beide posities voor de helft.
 5. **Kleur.** Groen is de top 25% en rood de onderste 25% van de basisspelers op die positie in je competitie.
 
+## Wie staat bij welke rol (Scouting)
+
+De posities komen uit de tekst in je screenshot. Op een wingplek (met bal M, zonder bal WB) moet een speler WB of M aan die
+kant hebben: alleen D (R) is niet genoeg. Bij DM/CB is DM genoeg; mist hij DC, dan staat dat erbij. Haal je iemand
+zelf van een plek af, dan staat dat in `fm_scouted.extra.hidden` en blijft het zo bij een nieuw screenshot.
+
+## Eerst vervangen (Scouting)
+
+Per plek in je elf: hoeveel doelsaldo per seizoen je mist tegenover de beste 25% van je competitie (`lib/replace.ts`).
+Nu telt je basisspeler, over 3 jaar je beste elf van dan: huurlingen zijn dan weg en eigen talent telt mee. "Nu en
+later" weegt beide volgens je focus. Kandidaten vergelijken we op dezelfde manier: nu met je zwakste basisspeler op die
+rol, over 3 jaar met de zwakste van dan. Prijs en budget tellen niet mee.
+
 ## Alle rollen (Scouting)
 
 Per plek in je tactiek een score met bal en een zonder bal, elk met de gewichten van de positie in die fase. FM leest
 positiekennis ook per fase (caiograco, FM-Arena thread 140). Hier gaat niets af voor positiekennis, want die controleert
 Joep zelf in FM. De roltest ging over rollen met bal, dus zonder bal telt alleen de positie.
+
+## Beste bank (Team en Wedstrijd)
+
+Negen wissels bij een gekozen elftal (`lib/bench.ts`). Voor elke plek zit de beste vervanger erbij, ook als daarvoor één
+basisspeler moet opschuiven. De plekken die overblijven gaan naar wie minuten nodig heeft (belofte, of te weinig gespeeld
+voor zijn contractstatus) en naar eigen talent dat nog groeit, min wat het aan kwaliteit kost.
+
+Eigen aannames, geen metingen: een basisspeler is na een uur 25 punten conditie kwijt, in één op de vier wedstrijden valt er
+iemand vroeg uit, en een ster hoort 75% te spelen, een belangrijke speler 65%, een basisspeler 50% en een selectiespeler 25%.
+Bij een huurling telt de status niet, want die is van zijn eigen club.
 
 ## Later en Totaal
 

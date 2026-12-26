@@ -9,6 +9,7 @@ import { nl, signed } from "@/lib/format";
 import { RoleSelect } from "../controls";
 import { Card, Reasons, Score, Stats, chip } from "../ui";
 import { SquadMap } from "../graphics";
+import { BenchRow } from "./bench";
 import { TeamTabs } from "./tabs";
 import { Pitch, type Phase } from "./pitch";
 
@@ -101,6 +102,8 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
             )}
         </div>
       </div>
+
+      {view !== "later" && <BenchRow a={a} xi={xi} players={a.squad} compare={view === "jouw"} />}
 
       <div className="grid items-start gap-3 lg:grid-cols-5">
         <div className="lg:col-span-3"><Signals items={makeSignals(a)} href={(n) => href({ plek: n })} /></div>

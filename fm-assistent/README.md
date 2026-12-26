@@ -62,9 +62,10 @@ npm test        # rekenregels
 ## Schermen
 
 - **Team**: je tactiek uit de save op het veld, met en zonder bal. Je eigen opstelling, je beste elf en je elf over
-  drie jaar. Klik op een plek voor de ranglijst en de reden. Daaronder aandachtspunten (`lib/signals.ts`).
+  drie jaar. Klik op een plek voor de ranglijst en de reden. Daaronder je beste bank en speeltijd (`lib/bench.ts`) en aandachtspunten (`lib/signals.ts`).
 - **Selectie**: elke speler met zijn score per rol. Filter op rol, sorteer, klap uit.
-- **Scouting**: plak een screenshot, controleer wat er gelezen is, sla op. Kaarten met een oordeel tegenover je eigen
+- **Scouting**: wie je eerst moet vervangen (`lib/replace.ts`), en welke gescoute speler nu en over 3 jaar het beste is
+  voor je elf. Plak een screenshot, controleer wat er gelezen is, sla op. Oordeel tegenover je eigen
   basisspeler (`lib/verdict.ts`), shortlist en notities.
 - **Transferplan** (`/plan`): wie weg, wie erbij, en wat dat doet met je elf en je salarisruimte (`lib/plan.ts`).
 - **Competitie**: alle clubs in jouw tactiek, op sterkte.

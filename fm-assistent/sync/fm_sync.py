@@ -340,6 +340,12 @@ def bans(rows, squad: set[int]) -> list[dict]:
     return [{"uid": x.player_uid, "scope": x.scope.value, "competition_id": x.competition_id} for x in rows if x.player_uid in squad]
 
 
+def promises(rows, squad: set[int]) -> list[dict]:
+    """Beloftes aan je spelers. Kent fmsave de soort niet, dan bewaren we het nummer."""
+    return [{"uid": x.player_uid, "kind": x.kind.label.name if x.kind.label.value >= 0 else str(x.kind.raw), "due": iso(x.deadline)}
+            for x in rows if x.player_uid in squad]
+
+
 def club_state(s, club_uid: int) -> dict:
     """Alles over je eigen club. Een onderdeel dat fmsave niet kan lezen blijft leeg; de sync gaat door."""
 
@@ -366,6 +372,7 @@ def club_state(s, club_uid: int) -> dict:
             "fixtures": attempt("Programma", lambda: next_fixtures(s.fixtures(), club_uid, today), None),
             "injuries": attempt("Blessures", lambda: injuries(s.injuries(), squad, today), None),
             "bans": attempt("Schorsingen", lambda: bans(s.suspensions(), squad), None),
+            "promises": attempt("Beloftes", lambda: promises(s.player_promises(), squad), None),
         },
         "tactics": attempt("Tactieken", lambda: tactic_rows(s.tactics(), club_uid), []),
         "selection": attempt("Opstelling", lambda: [
