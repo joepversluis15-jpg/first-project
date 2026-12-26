@@ -1,9 +1,9 @@
 import "server-only";
-import { eligibleFamiliarity, groupScore, rangeScore, ownScore, MIN_FAMILIARITY, codesFitSlot, type Spot } from "./scoring";
+import { eligibleFamiliarity, groupScore, rangeScore, ownScore, MIN_FAMILIARITY, type Spot } from "./scoring";
 import { futureFromStars } from "./potential";
 import { playerFuture, type Analysis, type Player } from "./fm";
 import { exact, type Level, type Range } from "./compare";
-import { priceOf, type Scout } from "./scouted";
+import { playsOn, priceOf, type Scout } from "./scouted";
 import type { PlanPlayer } from "./plan";
 import type { RoleKey } from "./tactic";
 import { money, shortDate } from "./format";
@@ -46,7 +46,7 @@ export function scoutPerson(s: Scout): Person | null {
       if (!r) return null;
       return {
         low: r.low, now: r.mid, high: r.high, future: futureFromStars(r.mid, s.ca_stars, s.pa_stars, s.currentAge),
-        fits: role.plekken.some((k) => codesFitSlot(s.codes, k.slot) === "ja"),
+        fits: role.plekken.some((k) => playsOn(s, k.slot)),
       };
     },
   };
@@ -73,7 +73,7 @@ const CODE_KEYS: Record<string, string> = { ST: "stc" };
 
 /** Een gescoute speler in je elf: zijn natuurlijke posities gelden als volledig bekend. */
 export function planScout(s: Scout, i: number): PlanPlayer {
-  const score = (spot: Spot) => rangeScore(s.attributes, spot.group, spot.role)?.mid ?? null;
+  const score = (spot: Spot) => (playsOn(s, spot.slot) ? rangeScore(s.attributes, spot.group, spot.role)?.mid ?? null : null);
   return {
     uid: s.player_uid ?? -1 - i, name: s.name, attributes: null,
     positions: Object.fromEntries(s.codes.map((c) => [CODE_KEYS[c] ?? c.toLowerCase(), 20])),

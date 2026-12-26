@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/lib/auth";
 import { activeSave } from "@/lib/fm";
+import { SLOT_GROUP } from "@/lib/scoring";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { candidateByUid, extractScreenshot, matchPlayer, reviewSchema, saveScouted, type Candidate, type ExtractedPlayer } from "@/lib/scouting";
 
@@ -82,35 +83,58 @@ export async function updateScouted(id: string, change: { shortlist?: boolean; n
 // Net verwijderde rijen, voor "Ongedaan maken". Alleen in het geheugen: na een herstart zijn ze echt weg.
 const removed = new Map<string, Record<string, unknown>>();
 
-export async function deleteScouted(id: string): Promise<{ ok: boolean }> {
+const validIds = (ids: unknown): ids is string[] => Array.isArray(ids) && ids.length > 0 && ids.length <= 200 && ids.every((id) => typeof id === "string" && ID.test(id));
+
+export async function deleteScouted(ids: string[]): Promise<{ ok: boolean }> {
   await requireOwner();
   const save = await activeSave();
-  if (!save || !ID.test(id)) return { ok: false };
-  const { data, error } = await supabaseAdmin().from("fm_scouted").delete().eq("id", id).eq("save_id", save.id).select().maybeSingle();
+  if (!save || !validIds(ids)) return { ok: false };
+  const { data, error } = await supabaseAdmin().from("fm_scouted").delete().in("id", ids).eq("save_id", save.id).select();
   if (error) {
     console.error("deleteScouted", error);
     return { ok: false };
   }
-  if (data) {
-    removed.set(id, data);
-    if (removed.size > 100) removed.delete(removed.keys().next().value!);
-  }
+  for (const row of data ?? []) removed.set(row.id, row);
+  while (removed.size > 500) removed.delete(removed.keys().next().value!);
   revalidatePath("/", "layout");
   return { ok: true };
 }
 
-/** Zet een net verwijderde speler terug, met notitie, sterren en shortlist. */
-export async function restoreScouted(id: string): Promise<{ ok: boolean }> {
+/** Zet net verwijderde spelers terug, met notitie, sterren en shortlist. */
+export async function restoreScouted(ids: string[]): Promise<{ ok: boolean }> {
   await requireOwner();
   const save = await activeSave();
-  const row = removed.get(id);
-  if (!save || !row || row.save_id !== save.id) return { ok: false };
-  const { error } = await supabaseAdmin().from("fm_scouted").insert(row);
+  if (!save || !validIds(ids)) return { ok: false };
+  const rows = ids.flatMap((id) => { const row = removed.get(id); return row?.save_id === save.id ? [row] : []; });
+  if (rows.length !== ids.length) return { ok: false };
+  const { error } = await supabaseAdmin().from("fm_scouted").insert(rows);
   if (error) {
     console.error("restoreScouted", error);
     return { ok: false };
   }
-  removed.delete(id);
+  for (const id of ids) removed.delete(id);
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/** Haalt spelers van één plek af (of zet ze daar terug). Op hun andere posities blijven ze staan. */
+export async function setPlaces(items: { id: string; slot: string }[], hidden: boolean): Promise<{ ok: boolean }> {
+  await requireOwner();
+  const save = await activeSave();
+  if (!save || !Array.isArray(items) || !validIds(items.map((x) => x?.id)) || !items.every((x) => Object.hasOwn(SLOT_GROUP, x.slot))) return { ok: false };
+  const db = supabaseAdmin();
+  const { data, error } = await db.from("fm_scouted").select("id,extra").in("id", items.map((x) => x.id)).eq("save_id", save.id);
+  if (error) {
+    console.error("setPlaces", error);
+    return { ok: false };
+  }
+  const results = await Promise.all((data as { id: string; extra: { hidden?: string[] } | null }[]).map((row) => {
+    const slots = new Set(row.extra?.hidden ?? []);
+    for (const x of items) if (x.id === row.id) { if (hidden) slots.add(x.slot); else slots.delete(x.slot); }
+    return db.from("fm_scouted").update({ extra: { ...row.extra, hidden: [...slots] } }).eq("id", row.id).eq("save_id", save.id);
+  }));
+  const failed = results.find((r) => r.error);
+  if (failed) console.error("setPlaces", failed.error);
+  revalidatePath("/", "layout");
+  return { ok: !failed };
 }

@@ -277,7 +277,19 @@ export function codesFromText(text: string | null | undefined): string[] {
 export function codesFitSlot(codes: string[], slot: Slot): "ja" | "nee" | "onbekend" {
   if (!codes.length) return "onbekend";
   const up = codes.map((c) => c.toUpperCase());
-  return SLOT_CODES[slot].some((c) => up.includes(c)) ? "ja" : "nee";
+  if (!SLOT_CODES[slot].some((c) => up.includes(c))) return "nee";
+  // Een wingplek ligt een linie hoger: een pure D (R), zoals een centrale verdediger die ook rechtsachter kan, speelt daar niet.
+  if (slot === "MWBL" || slot === "MWBR") {
+    const side = slot === "MWBL" ? "L" : "R";
+    return up.includes(`WB${side}`) || up.includes(`M${side}`) ? "ja" : "nee";
+  }
+  return "ja";
+}
+
+/** Posities van een gescoute speler. De tekst uit FM gaat voor: de AI verzint bij het omzetten soms een kant. Is de tekst afgekapt, dan tellen beide. */
+export function scoutCodes(text: string | null | undefined, read: string[]): string[] {
+  const own = codesFromText(text);
+  return !own.length || /…|\.\.\./.test(text ?? "") ? [...new Set([...read, ...own])] : own;
 }
 
 /** Waarschuwing als een speler op een wingslot de middenveldkant mist. */

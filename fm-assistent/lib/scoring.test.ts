@@ -112,12 +112,22 @@ test("position text as FM writes it becomes codes", async () => {
   assert.deepEqual(codesFromText(null), []);
 });
 
+test("FM text beats what the AI made of it, unless the text is cut off", async () => {
+  const { scoutCodes } = await import("./scoring.ts");
+  assert.deepEqual(scoutCodes("WB (RL), M (L)", ["WBR", "WBL", "ML", "MR"]), ["WBR", "WBL", "ML"]);
+  assert.deepEqual(scoutCodes("D (C), DM, M...", ["DC", "DM", "MC"]), ["DC", "DM", "MC"]);
+  assert.deepEqual(scoutCodes(null, ["GK"]), ["GK"]);
+});
+
 test("natural positions from a scout report fit formation slots", async () => {
   const { codesFitSlot } = await import("./scoring.ts");
-  assert.equal(codesFitSlot(["DR"], "MWBR"), "ja");
+  assert.equal(codesFitSlot(["DR", "DC", "DM"], "MWBR"), "nee"); // centrale verdediger die ook rechtsachter kan
+  assert.equal(codesFitSlot(["DR"], "DR"), "ja");
+  assert.equal(codesFitSlot(["DR", "MR"], "MWBR"), "ja");
+  assert.equal(codesFitSlot(["DR", "WBL"], "MWBR"), "nee"); // verkeerde kant
   assert.equal(codesFitSlot(["WBR", "MR"], "MWBR"), "ja");
   assert.equal(codesFitSlot(["MR"], "MWBR"), "nee"); // geen back
-  assert.equal(codesFitSlot(["DL"], "MWBL"), "ja");
+  assert.equal(codesFitSlot(["DL", "WBL"], "MWBL"), "ja");
   assert.equal(codesFitSlot(["ST"], "ST"), "ja");
   assert.equal(codesFitSlot(["AMC"], "ST"), "nee");
   assert.equal(codesFitSlot(["DM", "MC"], "MC"), "ja");

@@ -3,34 +3,29 @@
 import Link from "next/link";
 import { Fragment, useState, useTransition } from "react";
 import { attrLabel } from "@/lib/attributes";
-import { money, nl, signed } from "@/lib/format";
-import { afterPurchase, type After } from "@/lib/market";
+import { nl, signed } from "@/lib/format";
 import { setPlan } from "../actions";
 import { Radar } from "../graphics";
 import { Fold, Reasons, Ring, button, chip, pctColor } from "../ui";
 import { updateScouted } from "./actions";
 import { EveryRole } from "./every-role";
-import { TONE, last, month, type Budget, type CardData, type PlanIds, type RoleSpot } from "./types";
+import { TONE, gainColor, last, month, type CardData, type Pair, type PlanIds, type RoleSpot } from "./types";
 
-type Part = "rollen" | "tegenover" | "waarom" | "geld" | "rapport";
+type Part = "rollen" | "tegenover" | "waarom" | "rapport";
 // Blijft staan als je een andere speler kiest: het dossier wordt per speler opnieuw opgebouwd.
 let lastOpen: Part | null = "tegenover";
 
 /** Alles over één gescoute speler op één rol. Er is één onderdeel tegelijk open. */
-export function Dossier({ c, roleKey, onRole, spots, focus, budget, plan, onRemove }: {
-  c: CardData; roleKey: string; onRole: (key: string) => void; spots: RoleSpot[]; focus: string; budget: Budget; plan: PlanIds; onRemove: () => void;
+export function Dossier({ c, roleKey, onRole, spots, focus, plan, onRemove, onPlace }: {
+  c: CardData; roleKey: string; onRole: (key: string) => void; spots: RoleSpot[]; focus: string; plan: PlanIds; onRemove: () => void; onPlace: (places: Pair[], hidden: boolean) => void;
 }) {
   const [open, setOpen] = useState<Part | null>(lastOpen);
   const [pending, start] = useTransition();
   const fold = (p: Part) => ({ open: open === p, onToggle: () => setOpen((lastOpen = open === p ? null : p)) });
   const r = c.ratings.find((x) => x.key === roleKey) ?? c.ratings[0];
-  const starter = spots.find((s) => s.key === r.key)?.starter ?? null;
+  const spot = spots.find((s) => s.key === r.key), starter = spot?.starter ?? null;
   const mine = starter ? last(starter.name) : null;
   const top = r.reasons.filter((x) => Math.abs(x.goals) >= 0.15).slice(0, 2).map((x) => `${attrLabel(x.key)} ${nl(x.value)}`).join(", ");
-  const after = afterPurchase({ price: c.amount, wage: c.wageAmount, budget: budget.budget, room: budget.room, sale: starter });
-  const fits = (x: After) => (x.budget == null || x.room == null ? null : x.budget >= 0 && x.room >= 0);
-  const ok = fits(after.alone), swap = after.swap && fits(after.swap);
-  const verdict = ok == null ? ["niet te zeggen", undefined] : ok ? ["past", "var(--good)"] : swap ? [`past als ${mine} weggaat`, "var(--series-4)"] : ["past niet", "var(--critical)"];
   return (
     <section className="card" aria-label={`Dossier van ${c.name}`}>
       <div className="px-3 py-2">
@@ -50,22 +45,29 @@ export function Dossier({ c, roleKey, onRole, spots, focus, budget, plan, onRemo
           </div>
         )}
         <p className="mt-1.5 text-[13px]" title={`Weegt nu en later volgens je focus (${focus})`}>
-          <strong style={{ color: TONE[r.verdict.tone] }}>{r.verdict.label}</strong>
-          {mine && <span className="text-[var(--text-secondary)]"> als {r.label}: {signed(r.verdict.diff)} op {mine}</span>}
+          <strong style={{ color: TONE[r.verdict.tone] }}>{r.verdict.label}</strong><span className="text-[var(--text-secondary)]"> als {r.label}</span>
         </p>
+        <ul className="text-xs text-[var(--text-secondary)]">
+          {r.gainNow != null && mine && <li>Nu <strong className="tabular" style={{ color: gainColor(r.gainNow) }}>{signed(r.gainNow)}</strong> op {mine}</li>}
+          {r.gainLater != null && spot?.later && <li>Over 3 jaar <strong className="tabular" style={{ color: gainColor(r.gainLater) }}>{signed(r.gainLater)}</strong> op {last(spot.later.name)}</li>}
+        </ul>
         <dl className="mt-1.5 grid grid-cols-[1.45fr_1fr_1fr] gap-1.5 text-xs">
-          {([["Prijs", c.price ?? "onbekend"], ["Salaris p/w", c.wageAmount != null ? money(c.wageAmount) : "onbekend"], ["Contract", month(c.contractEnd)]] as const).map(([k, v]) => (
+          {([["Prijs", c.price ?? "onbekend"], ["Salaris p/w", c.wage ?? "onbekend"], ["Contract", month(c.contractEnd)]] as const).map(([k, v]) => (
             <div key={k} className="tile min-w-0 px-2 py-1"><dt className="text-[11px] text-[var(--text-muted)]">{k}</dt><dd className="tabular truncate font-semibold" title={v}>{v.replace(" - ", "–")}</dd></div>
           ))}
         </dl>
       <div className="mt-2 flex gap-2">
         <button type="button" disabled={pending} className={`${c.inPlan ? "btn" : "btn-primary"} flex-1`} onClick={() => start(() => setPlan(plan.out, c.inPlan ? plan.in.filter((id) => id !== c.id) : [...plan.in, c.id]))}>{c.inPlan ? "Uit transferplan" : "In transferplan"}</button>
         {c.uid != null && <Link className={button} href={`/vergelijk?a=${r.starterUid ?? ""}&b=${c.uid}&rol=${encodeURIComponent(r.key)}`}>Vergelijk</Link>}
-        <button type="button" className={`${button} hover:!text-[var(--critical)]`} title="Verwijder" aria-label={`${c.name} verwijderen`} onClick={onRemove}>
+        <button type="button" className={`${button} hover:!text-[var(--critical)]`} title="Helemaal verwijderen" aria-label={`${c.name} verwijderen`} onClick={onRemove}>
           <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v3.5M9.3 7v3.5" /></svg>
         </button>
       </div>
         {r.missing && <p className="mt-1.5 text-xs text-[var(--critical)]">{r.missing} staat niet bij zijn posities. Tot hij die leert, valt hij lager uit.</p>}
+        <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs text-[var(--accent)]">
+          <button type="button" className="hover:underline" title="Op zijn andere posities blijft hij staan" onClick={() => onPlace([{ id: c.id, name: c.name, slot: r.slot, label: r.label }], true)}>Weg bij {r.label}</button>
+          {c.off.map((x) => <button key={x.slot} type="button" className="hover:underline" onClick={() => onPlace([{ id: c.id, name: c.name, ...x }], false)}>Terug bij {x.label}</button>)}
+        </p>
       </div>
 
       <Fold title="Alle rollen in je tactiek" brief={c.every.length ? `beste: ${c.every[0].label} ${nl(c.every[0].score, 1)}` : ""} {...fold("rollen")}>
@@ -79,17 +81,6 @@ export function Dossier({ c, roleKey, onRole, spots, focus, budget, plan, onRemo
         <p className="mt-2 text-xs text-[var(--text-muted)]">Doelsaldo per seizoen tegenover de gemiddelde basisspeler in je competitie.</p>
         {r.high - r.low >= 0.6 && <p className="mt-1 text-xs text-[var(--text-secondary)]">Je scouts weten het nog niet precies: tussen {nl(r.low, 1)} en {nl(r.high, 1)}.</p>}
         {r.coverage < 1 && <p className="mt-1 text-xs text-[var(--text-secondary)]">{Math.round(r.coverage * 100)}% van de weging is bekend.</p>}
-      </Fold>
-      <Fold title="Past dit in je budget" brief={verdict[0]!} tone={verdict[1]} {...fold("geld")}>
-        <table className="tabular w-full text-xs">
-          <thead><tr className="text-left text-[11px] text-[var(--text-muted)]"><th className="py-0.5 font-medium">Dan houd je over</th><th className="text-right font-medium">Transfers</th><th className="text-right font-medium">Salaris p/w</th></tr></thead>
-          <tbody>
-            <Left label="Nu" x={budget} />
-            <Left label={`Met ${last(c.name)}`} x={after.alone} />
-            {after.swap && <Left label={`En ${mine} ${starter!.onLoan ? "terug" : "verkocht"}`} x={after.swap} />}
-          </tbody>
-        </table>
-        <p className="mt-1.5 text-xs text-[var(--text-muted)]">Schatting: bovenkant van de prijs en zijn huidige salaris (vaak vraagt hij meer){after.swap && !starter!.onLoan ? `, ${mine} voor zijn waarde in de save` : ""}. Je andere plannen tellen hier niet mee.</p>
       </Fold>
       <Fold title="Rapport en notitie" brief={c.note || (c.caStars != null ? `${nl(c.caStars, 1)} ★ nu, ${c.paStars != null ? nl(c.paStars, 1) : "?"} ★ potentie` : "sterren onbekend")} {...fold("rapport")}>
         <div className="flex gap-3 text-xs">
@@ -109,11 +100,6 @@ export function Dossier({ c, roleKey, onRole, spots, focus, budget, plan, onRemo
       </Fold>
     </section>
   );
-}
-
-function Left({ label, x }: { label: string; x: After }) {
-  const cell = (v: number | null) => <td className="py-0.5 text-right font-medium" style={{ color: v == null ? undefined : v < 0 ? "var(--critical)" : v > 0 ? "var(--good)" : undefined }}>{v == null ? "?" : `${v < 0 ? "−" : ""}${money(Math.abs(v))}`}</td>;
-  return <tr><td className="max-w-0 truncate py-0.5 pr-2" style={{ width: "45%" }}>{label}</td>{cell(x.budget)}{cell(x.room)}</tr>;
 }
 
 export function Stars({ label, value, onChange }: { label: string; value: number | null; onChange: (v: number | null) => void | Promise<void> }) {

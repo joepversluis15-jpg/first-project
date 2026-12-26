@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabase/admin";
 import { focusOf, goalsOn, pctOn, type Analysis, type Save } from "./fm";
-import { SECOND_POSITION, codesFitSlot, codesFromText, explain, rangeScore, type Reason } from "./scoring";
+import { SECOND_POSITION, codesFitSlot, explain, rangeScore, scoutCodes, type Reason, type Slot } from "./scoring";
 import { blend, futureFromStars } from "./potential";
 import { cleanMoney, parseMoney, verdict, type Verdict } from "./verdict";
 import { phasesOf, type Plek, type RoleKey } from "./tactic";
@@ -12,7 +12,7 @@ type Row = {
   id: string; player_uid: number | null; name: string; club_name: string | null; age: number | null; position: string | null;
   ca_stars: number | null; pa_stars: number | null; recommendation: string | null; attributes: Record<string, Range>;
   value_text: string | null; asking_text: string | null; wage_text: string | null; contract_text: string | null; notes: string | null;
-  updated_at: string; extra: { positions?: string[] } | null; shortlist: boolean; my_note: string | null;
+  updated_at: string; extra: { positions?: string[]; hidden?: string[] } | null; shortlist: boolean; my_note: string | null;
 };
 /** Uit de save alleen wat niets zegt over kwaliteit: nooit attributen, CA of PA van spelers van andere clubs. */
 type SaveInfo = {
@@ -38,7 +38,7 @@ export async function loadScouted(save: Save): Promise<Scout[]> {
   return rows
     .map((r) => {
       const i = r.player_uid != null ? info.get(r.player_uid) ?? null : null;
-      const seen = [...new Set([...(r.extra?.positions ?? []), ...codesFromText(r.position)])];
+      const seen = scoutCodes(r.position, r.extra?.positions ?? []);
       return {
         ...r, info: i, club: i?.club_name ?? r.club_name, currentAge: i?.age ?? r.age,
         codes: seen.length ? seen : i?.natural_positions ?? [],
@@ -47,12 +47,21 @@ export async function loadScouted(save: Save): Promise<Scout[]> {
     .filter((r) => r.info?.club_uid !== save.managed_club_uid); // inmiddels van jou: staat bij Selectie
 }
 
+/** Door jou van deze plek gehaald. */
+const hiddenOn = (s: Scout, slot: Slot) => s.extra?.hidden?.includes(slot) ?? false;
+/** Kan hij hier spelen volgens zijn rapport, en heb jij hem er niet weggehaald? */
+export const playsOn = (s: Scout, slot: Slot) => codesFitSlot(s.codes, slot) === "ja" && !hiddenOn(s, slot);
+/** Rollen in je tactiek waar jij hem weghaalde. */
+export const hiddenRoles = (s: Scout, a: Analysis) => a.roles.filter((r) => codesFitSlot(s.codes, r.plekken[0].slot) === "ja" && hiddenOn(s, r.plekken[0].slot));
+
 export type ScoutRating = {
   role: RoleKey; plek: Plek;
   now: number; low: number; high: number; future: number | null; total: number; pct: number | null;
   /** deel van de weging dat je scouts kennen, 0-1 */
   coverage: number;
   verdict: Verdict;
+  /** verschil met jouw zwakste speler op deze rol, nu en over drie jaar; null als daar niemand staat of zijn groei onbekend is */
+  gainNow: number | null; gainLater: number | null;
   starter: { uid: number; name: string; now: number } | null;
   /** doelsaldo per seizoen als hij nu je basisspeler vervangt */
   goals: number;
@@ -68,20 +77,23 @@ export function starterOn(a: Analysis, role: RoleKey) {
     .sort((p, q) => (p.x.score ?? 0) - (q.x.score ?? 0))[0];
 }
 
+/** Wie daar over drie jaar jouw zwakste is, volgens je beste elf van dan. Huurlingen zijn dan weg. */
+export const laterOn = (a: Analysis, role: RoleKey) =>
+  role.plekken.map((plek) => a.futureXi[a.plekken.indexOf(plek)]).sort((p, q) => (p.score ?? 0) - (q.score ?? 0))[0];
+
 /** Score op elke rol van je tactiek die hij van nature speelt, beste eerst. */
 export function rateScout(s: Scout, a: Analysis): ScoutRating[] {
   const focus = focusOf(a.save);
   const inXi = new Set(a.own.xi.map((x) => x.player?.uid));
   return a.roles
     .flatMap((role): ScoutRating[] => {
-      if (!role.plekken.some((p) => codesFitSlot(s.codes, p.slot) === "ja")) return [];
+      if (!role.plekken.some((p) => playsOn(s, p.slot))) return [];
       const { plek, x } = starterOn(a, role);
       const r = rangeScore(s.attributes, plek.group, plek.role);
       if (!r) return [];
       const future = futureFromStars(r.mid, s.ca_stars, s.pa_stars, s.currentAge);
-      const mine = a.rated.find((q) => q.p.uid === x.player?.uid);
-      // Een huurling is over drie jaar weg: zijn toekomst telt niet als norm.
-      const starter = mine && x.score != null ? { now: x.score, future: mine.p.on_loan ? x.score : mine.spots.get(plek.n)?.future ?? x.score } : null;
+      const then = laterOn(a, role).score;
+      const starter = x.score != null ? { now: x.score, future: then ?? x.score } : null;
       const reserve = Math.max(0, ...a.rated.filter((q) => !inXi.has(q.p.uid) && q.kind !== "verhuurd").map((q) => q.spots.get(plek.n)?.now ?? 0)) || null;
       const second = SECOND_POSITION[plek.slot];
       return [{
@@ -89,6 +101,7 @@ export function rateScout(s: Scout, a: Analysis): ScoutRating[] {
         role, plek, now: r.mid, low: r.low, high: r.high, coverage: r.coverage, future, total: blend(r.mid, future, focus),
         pct: pctOn(a.comparisons.find((c) => c.plek === plek)!, r.mid),
         verdict: verdict({ now: r.mid, future }, starter, reserve, focus),
+        gainNow: x.score == null ? null : r.mid - x.score, gainLater: then == null || future == null ? null : future - then,
         starter: x.player && x.score != null ? { uid: x.player.uid, name: x.player.name, now: x.score } : null,
         goals: goalsOn(plek, r.mid - (x.score ?? 1)),
         reasons: explain(s.attributes, a.norms[plek.group] ?? {}, plek.group, plek.role),
@@ -131,7 +144,9 @@ export function everyRole(s: Scout, a: Analysis): RoleScore[] {
 /** Waarom een gescoute speler geen score heeft. */
 export function whyUnrated(s: Scout, a: Analysis): string {
   if (!s.codes.length) return "positie onbekend";
-  const fits = a.plekken.some((p) => codesFitSlot(s.codes, p.slot) === "ja");
+  const off = hiddenRoles(s, a);
+  if (off.length && !a.plekken.some((p) => playsOn(s, p.slot))) return `door jou weggehaald bij ${off.map((r) => r.label).join(", ")}`;
+  const fits = a.plekken.some((p) => playsOn(s, p.slot));
   return fits ? "te weinig attributen bekend, maak een screenshot van zijn profiel" : `${s.codes.join(", ")} zit niet in je tactiek`;
 }
 

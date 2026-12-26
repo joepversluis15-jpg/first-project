@@ -1,32 +1,4 @@
-// Rekenwerk voor de scoutingmarkt: waar voor je geld, wat een aankoop met je budget doet, en de kaart van prijs en winst.
-
-/** Vanaf dit verschil noemt het oordeel iemand een versterking (zie verdict.ts). */
-export const REAL_GAIN = 0.3;
-
-/**
- * Winst per miljoen. Alleen voor wie echt beter is: anders wint een speler van een ton die niets toevoegt.
- * Null als de prijs onbekend is of de winst te klein. Gratis telt als oneindig veel waar voor je geld.
- */
-export function perMillion(diff: number, amount: number | null): number | null {
-  if (amount == null || diff < REAL_GAIN) return null;
-  return amount <= 0 ? Infinity : diff / (amount / 1_000_000);
-}
-
-export type Purchase = { price: number | null; wage: number | null; budget: number | null; room: number | null; sale: { value: number | null; wage: number | null } | null };
-export type After = { budget: number | null; room: number | null };
-
-/** Budget en salarisruimte na de aankoop: alleen hij erbij, en als je jouw speler tegelijk verkoopt. Null = niet te zeggen. */
-export function afterPurchase(p: Purchase): { alone: After; swap: After | null } {
-  const budget = p.budget != null && p.price != null ? p.budget - p.price : null;
-  const room = p.room != null && p.wage != null ? p.room - p.wage : null;
-  return {
-    alone: { budget, room },
-    swap: p.sale && {
-      budget: budget != null && p.sale.value != null ? budget + p.sale.value : null,
-      room: room != null && p.sale.wage != null ? room + p.sale.wage : null,
-    },
-  };
-}
+// Rekenwerk voor de scoutingkaart: de assen en de namen bij de stippen.
 
 /** Ronde stappen voor een as, van `lo` tot voorbij `hi`. */
 export function ticks(lo: number, hi: number, count = 5): number[] {
