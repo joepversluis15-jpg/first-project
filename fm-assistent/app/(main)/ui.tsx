@@ -1,6 +1,7 @@
 import { nl, signed } from "@/lib/format";
 import { attrLabel } from "@/lib/attributes";
 import type { Reason } from "@/lib/scoring";
+import type { Growth } from "@/lib/potential";
 
 const ICONS = {
   team: "M3 4.5h18v15H3zM12 4.5v15M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6",
@@ -148,6 +149,29 @@ export function Fold({ title, brief, tone, open, onToggle, children }: { title: 
       </button>
       {open && <div className="px-3 pb-2.5 pt-0.5">{children}</div>}
     </div>
+  );
+}
+
+/** Schuiflijn in het klein: vol is hoe goed hij nu is, licht is wat er nog bij kan. Oranje als hij vastzit. Schaal van FM, 0 tot 200. */
+export function GrowthBar({ g, className = "" }: { g: Growth; className?: string }) {
+  const p = (v: number) => `${(Math.min(200, v) / 200) * 100}%`;
+  const color = g.state === "vast" ? "var(--series-4)" : "var(--series-1)";
+  return (
+    <span className={`relative block h-1.5 rounded-full bg-[var(--track)] ${className}`} role="img" aria-label={`Nu ${g.ca}, maximum ${g.pa}`} title={`Nu ${g.ca}, maximum ${g.pa}. ${g.text}`}>
+      <span className="absolute inset-y-0 left-0 rounded-full opacity-40" style={{ width: p(g.pa), background: color }} />
+      <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: p(g.ca), background: color }} />
+    </span>
+  );
+}
+
+const GROWTH_TONE: Record<Growth["state"], string> = { vast: "var(--series-4)", groeit: "var(--good)", nauwelijks: "var(--text-muted)", klaar: "var(--text-muted)" };
+/** Groeit hij nog, en hoeveel? "zit vast" valt op als een nieuw contract kan helpen. */
+export function GrowthTag({ g }: { g: Growth }) {
+  return (
+    <span className={`tabular whitespace-nowrap text-xs font-medium ${g.contract ? "rounded-full px-1.5 py-0.5" : ""}`} title={g.text}
+      style={{ color: g.state === "vast" && !g.contract ? "var(--text-muted)" : GROWTH_TONE[g.state], background: g.contract ? "color-mix(in srgb, var(--series-4) 15%, transparent)" : undefined }}>
+      {g.tag}
+    </span>
   );
 }
 

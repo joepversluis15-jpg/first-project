@@ -58,6 +58,9 @@ Bij een huurling telt de status niet, want die is van zijn eigen club.
   de 4.420 spelers t/m 21 jaar op hun plafond, tegen 23% van de rest. FM bepaalt het opnieuw bij een nieuw contract, een
   transfer, een verhuur, een nieuwe manager of andere trainingsfaciliteiten. Professionalism, Ambition, Determination,
   faciliteiten en moraal maken een hoog niveau waarschijnlijker. Op de transferlijst kan het alleen dalen (uit FM24).
+- **Groei in de tabel (`growthOf`, alleen eigen spelers):** "+8" is de verwachte CA erbij in drie jaar. "zit vast" is op zijn
+  plafond met minstens 5 CA over tot zijn PA; oranje als een nieuw contract kan helpen, grijs bij een huurling. "op max" en
+  "bijna max" hebben vrijwel niets meer te winnen, "stopt" is vanaf ongeveer 29 jaar.
 - **Achteruitgang:** begint tussen 27 en 33 jaar, afhankelijk van karakter, Injury Proneness, Strength en positie. Het
   eerste jaar kost 0,25 punt, elk volgend jaar 0,5.
 - **Over 3 jaar (gescoute spelers):** alleen de sterren van je scouts, nooit de echte PA. Zonder sterren: "?".

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { pctOn, type Player, type SlotComparison } from "@/lib/fm";
 import type { XiSlot } from "@/lib/scoring";
 import { nl } from "@/lib/format";
-import { pctColor } from "../ui";
+import type { Growth } from "@/lib/potential";
+import { GrowthBar, pctColor } from "../ui";
 
 export type Phase = "met" | "zonder";
 /** Andere inhoud voor een vakje dan naam en score. */
@@ -18,11 +19,13 @@ function column(code: string, side: string): number {
 }
 
 /** De elf op het veld. Rand: groen of rood tegenover de competitie. Streep eronder: hier staat iemand beters op de bank. */
-export function Pitch({ comparisons, xi, phase, selected, better, tiles, href }: {
+export function Pitch({ comparisons, xi, phase, selected, better, tiles, growth, href }: {
   comparisons: SlotComparison[]; xi: XiSlot<Player>[]; phase: Phase; selected: number | null;
   /** plek -> naam van de betere keuze */
   better: Map<number, string>;
   tiles?: Map<number, Tile>;
+  /** speler -> hoe ver hij nog kan groeien, als schuiflijn onder zijn score */
+  growth?: Map<number, Growth>;
   href: (plek: number) => string;
 }) {
   const spots = comparisons.map((c, i) => {
@@ -43,6 +46,7 @@ export function Pitch({ comparisons, xi, phase, selected, better, tiles, href }:
         const on = selected === c.plek.n;
         const swap = better.get(c.plek.n);
         const tile = tiles?.get(c.plek.n);
+        const g = x.player && growth?.get(x.player.uid);
         const color = tile?.tone ?? pctColor(pct);
         return (
           <Link
@@ -59,6 +63,15 @@ export function Pitch({ comparisons, xi, phase, selected, better, tiles, href }:
             <span className={`block display truncate text-[14px] font-semibold leading-tight ${x.player ? "" : "text-[var(--critical)]"}`}>{tile?.name ?? (x.player ? lastName(x.player.name) : "niemand")}</span>
             <span className="display tabular block text-[20px] font-semibold leading-none" style={{ color }}>{tile?.big ?? (x.score != null ? nl(x.score, 1) : "–")}</span>
             {tile?.foot && <span className="mt-0.5 block truncate text-[11px] text-[var(--text-secondary)]">{tile.foot}</span>}
+            {g && (
+              <span className="mt-1 block">
+                <GrowthBar g={g} />
+                <span className="mt-0.5 flex justify-between gap-1 whitespace-nowrap text-[11px] leading-tight text-[var(--text-secondary)]">
+                  <span>max <strong className="tabular font-semibold text-[var(--text-primary)]">{g.pa}</strong></span>
+                  <span className="tabular" style={g.contract ? { color: "var(--series-4)", fontWeight: 600 } : g.state === "groeit" ? { color: "var(--good)" } : undefined}>{g.state === "vast" ? "vast" : g.tag}</span>
+                </span>
+              </span>
+            )}
             {swap && <span className="mt-0.5 block truncate rounded bg-[var(--warn-bg)] px-1 text-[10px]">beter: {lastName(swap)}</span>}
           </Link>
         );

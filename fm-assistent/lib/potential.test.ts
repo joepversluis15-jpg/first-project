@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blend, ceilingCa, declineAge, futureFromStars, futureScore, growthNote, projectCa, stuck } from "./potential.ts";
+import { blend, ceilingCa, declineAge, futureFromStars, futureScore, growthOf, projectCa, stuck } from "./potential.ts";
 
 test("growth follows age and never passes PA", () => {
   assert.equal(projectCa(100, 180, 17), 128); // 13 + 7,4 + 7,4
@@ -54,12 +54,17 @@ test("character decides when the body declines", () => {
 });
 
 test("growth in plain words", () => {
-  const p = { ca: 159, pa: 168, ceiling: 159, expected: 159, loan: false };
-  assert.equal(growthNote(p).short, "zit nu vast");
-  assert.match(growthNote(p).text, /nieuw contract/);
-  assert.doesNotMatch(growthNote({ ...p, loan: true }).text, /nieuw contract/);
-  assert.equal(growthNote({ ...p, ca: 145, pa: 145, ceiling: 145, expected: 145 }).short, "uitgegroeid");
-  assert.equal(growthNote({ ...p, ca: 125, pa: 140, ceiling: 140, expected: 125 }).short, "groeit nauwelijks nog");
-  assert.equal(growthNote({ ...p, ca: 110, pa: 164, ceiling: 155, expected: 130 }).short, "+20 in 3 jaar");
-  assert.match(growthNote({ ...p, ca: 110, pa: 164, ceiling: 155, expected: 130 }).text, /stopt hij bij 155/);
+  const p = { ca: 159, pa: 168, age: 22, tier: 4, loan: false };
+  const at = (x: Partial<typeof p>) => growthOf({ ...p, ...x })!;
+  assert.deepEqual([at({}).state, at({}).tag, at({}).contract, at({}).ceiling], ["vast", "zit vast", true, 159]);
+  assert.match(at({}).text, /nieuw contract/);
+  // Een huurling kun je geen contract geven, en op je dertigste helpt het niet meer.
+  assert.equal(at({ loan: true }).contract, false);
+  assert.doesNotMatch(at({ loan: true }).text, /nieuw contract/);
+  assert.deepEqual([at({ age: 30 }).state, at({ age: 30 }).contract], ["nauwelijks", false]);
+  assert.equal(at({ ca: 167, tier: 5 }).state, "klaar");
+  assert.deepEqual([at({ ca: 110, pa: 164, tier: 4 }).state, at({ ca: 110, pa: 164, tier: 4 }).tag], ["groeit", "+14"]);
+  assert.equal(at({ ca: 141, pa: 145, tier: 4 }).tag, "bijna max");
+  assert.match(at({ ca: 110, pa: 164, tier: 4 }).text, /stopt hij bij 155/);
+  assert.equal(growthOf({ ...p, pa: null }), null);
 });

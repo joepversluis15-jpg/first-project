@@ -3,7 +3,8 @@ import { pctOn, type Analysis, type Player } from "@/lib/fm";
 import { bestBench, playingTime, promisedTime, wants, type BenchPlace } from "@/lib/bench";
 import type { XiSlot } from "@/lib/scoring";
 import { nl, pct10k, shortDate, squadStatus } from "@/lib/format";
-import { Card, Score } from "../ui";
+import type { Growth } from "@/lib/potential";
+import { Card, GrowthBar, GrowthTag, Score } from "../ui";
 import { lastName } from "./pitch";
 
 const OR = new Intl.ListFormat("nl", { type: "disjunction" });
@@ -12,8 +13,8 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const LATE = 0.1;
 
 /** De beste negen wissels bij dit elftal, wie voor wie erin gaat, en wie er minuten tekortkomt. */
-export function BenchRow({ a, xi: eleven, players, today: real, compare }: {
-  a: Analysis; xi: XiSlot<Player>[]; players: Player[]; /** reken met conditie en ritme van nu */ today?: boolean; /** vergelijk met de bank in je save */ compare?: boolean;
+export function BenchRow({ a, xi: eleven, players, growth: grow, today: real, compare }: {
+  a: Analysis; xi: XiSlot<Player>[]; players: Player[]; /** toon hoe ver ze kunnen groeien */ growth?: Map<number, Growth>; /** reken met conditie en ritme van nu */ today?: boolean; /** vergelijk met de bank in je save */ compare?: boolean;
 }) {
   const fit = (p: Player) => (real ? p : { ...p, condition: 10000, sharpness: 10000 });
   const xi = eleven.map((x) => ({ ...x, player: x.player && fit(x.player) }));
@@ -57,6 +58,7 @@ export function BenchRow({ a, xi: eleven, players, today: real, compare }: {
                   <span className="ml-auto shrink-0"><Score value={b.score} pct={pctOn(a.comparisons[b.index], b.score)} /></span>
                 </span>
                 <span className="flex gap-2 text-xs text-[var(--text-secondary)]"><span className="shrink-0 font-medium">{short(b.index)}</span><span className="truncate">{role(b)}</span>{real && <span className="tabular ml-auto shrink-0 text-[var(--text-muted)]">{pct10k(b.player.condition)}</span>}</span>
+                {grow?.has(b.player.uid) && <span className="mt-1 flex items-center gap-2 text-xs"><GrowthBar g={grow.get(b.player.uid)!} className="min-w-0 flex-1" /><span className="tabular shrink-0 text-[var(--text-secondary)]">max <strong className="font-semibold text-[var(--text-primary)]">{grow.get(b.player.uid)!.pa}</strong></span><span className="w-12 shrink-0 text-right"><GrowthTag g={grow.get(b.player.uid)!} /></span></span>}
               </Link>
             </li>
           ))}

@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { activeSave, analyze, competitionName, focusOf, goalsOn, pctOn, totalOf, xiStrength, type Analysis, type SlotComparison } from "@/lib/fm";
 import { MIN_FAMILIARITY, explain, type Reason } from "@/lib/scoring";
-import { FOCUS, HORIZON, stuck } from "@/lib/potential";
+import { FOCUS, HORIZON, growthOf, stuck, type Growth } from "@/lib/potential";
 import { otherPhase, phaseGap, roleOptions } from "@/lib/tactic";
 import { signals, type Signal } from "@/lib/signals";
 import { attrLabel } from "@/lib/attributes";
 import { nl, signed } from "@/lib/format";
 import { RoleSelect } from "../controls";
-import { Card, Reasons, Score, Stats, chip } from "../ui";
+import { Card, GrowthBar, GrowthTag, Reasons, Score, Stats, chip } from "../ui";
 import { SquadMap } from "../graphics";
 import { BenchRow } from "./bench";
 import { TeamTabs } from "./tabs";
@@ -24,6 +24,11 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
   const phase: Phase = sp.fase === "zonder" ? "zonder" : "met";
   const selected = a.comparisons.find((c) => String(c.plek.n) === sp.plek) ?? null;
   const xi = view === "jouw" ? a.lineup! : view === "later" ? a.futureXi : a.own.xi;
+
+  const growth = new Map(a.rated.flatMap((r) => {
+    const g = growthOf({ ca: r.p.ca, pa: r.p.pa, age: r.p.age, tier: r.p.growth_tier, loan: !!r.p.on_loan && r.kind !== "verhuurd" });
+    return g ? [[r.p.uid, g] as const] : [];
+  }));
 
   const href = (q: { elf?: View; fase?: Phase; plek?: number | null }) => {
     const u = new URLSearchParams({ elf: q.elf ?? view, fase: q.fase ?? phase });
@@ -79,11 +84,11 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
               <Link scroll={false} href={href({ fase: "zonder" })} className={chip(phase === "zonder")}>Zonder bal</Link>
             </span>
           </div>
-          <Pitch comparisons={a.comparisons} xi={xi} phase={phase} selected={selected?.plek.n ?? null} better={better} href={(n) => href({ plek: n })} />
+          <Pitch comparisons={a.comparisons} xi={xi} phase={phase} selected={selected?.plek.n ?? null} better={better} growth={growth} href={(n) => href({ plek: n })} />
           <p className="text-xs text-[var(--text-muted)]">
             {view === "later"
               ? "Verwachting met je huidige spelers: groei zoals in jouw save, PA als plafond, zonder huurlingen."
-              : <>Kleur: <span className="text-[var(--good)]">top 25%</span> of <span className="text-[var(--critical)]">onderste 25%</span> van de basisspelers in de {compName}. Klik op een plek.</>}
+              : <>Kleur: <span className="text-[var(--good)]">top 25%</span> of <span className="text-[var(--critical)]">onderste 25%</span> van de basisspelers in de {compName}. Klik op een plek. Onder de score: hoe goed hij nu is en zijn maximum (PA, tot 200). <span className="text-[var(--series-4)]">Vast</span>: hij groeit niet verder, een nieuw contract kan dat veranderen.</>}
             {!a.isActiveTactic && a.lineupTactic && <> <strong className="text-[var(--critical)]">Je opstelling in de save past bij {a.lineupTactic}.</strong> Kies die links bij Tactiek als je die nu speelt.</>}
             {unsure.length > 0 && !selected && (
               <> Je save geeft de rol van {unsure.map((p) => p.label).join(", ")} niet prijs; {unsure.every((p) => p.roleSource === "gepubliceerd") ? "ik gebruik de rollen die bij deze tactiek horen" : "daar tellen de gewichten van de positie"}. Klopt er een niet, klik dan op die plek.</>
@@ -93,7 +98,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
 
         <div className="flex flex-col gap-3 lg:col-span-2">
           {selected
-            ? <SpotPanel a={a} c={selected} current={xi[a.comparisons.indexOf(selected)].player?.uid ?? null} close={href({ plek: null })} />
+            ? <SpotPanel a={a} growth={growth} c={selected} current={xi[a.comparisons.indexOf(selected)].player?.uid ?? null} close={href({ plek: null })} />
             : (
               <>
                 <SpotList title="Sterkste punten" items={strong} a={a} href={(n) => href({ plek: n })} good />
@@ -103,7 +108,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
         </div>
       </div>
 
-      {view !== "later" && <BenchRow a={a} xi={xi} players={a.squad} compare={view === "jouw"} />}
+      {view !== "later" && <BenchRow a={a} xi={xi} players={a.squad} growth={growth} compare={view === "jouw"} />}
 
       <div className="grid items-start gap-3 lg:grid-cols-5">
         <div className="lg:col-span-3"><Signals items={makeSignals(a)} href={(n) => href({ plek: n })} /></div>
@@ -160,7 +165,7 @@ function SpotList({ title, items, a, href, good }: { title: string; items: Item[
 }
 
 /** Alles over één plek: wie kan hier spelen, waarom, en welke rol het is. */
-function SpotPanel({ a, c, current, close }: { a: Analysis; c: SlotComparison; current: number | null; close: string }) {
+function SpotPanel({ a, c, growth, current, close }: { a: Analysis; growth: Map<number, Growth>; c: SlotComparison; current: number | null; close: string }) {
   const { plek } = c;
   const focus = focusOf(a.save);
   const list = a.rated
@@ -177,10 +182,11 @@ function SpotPanel({ a, c, current, close }: { a: Analysis; c: SlotComparison; c
     >
       {list.length === 0 ? <p className="text-sm text-[var(--text-secondary)]">Niemand heeft hier positiekennis {MIN_FAMILIARITY} of hoger.</p> : (
         <table className="dt">
-          <thead><tr><th>Speler</th><th className="num">Nu</th><th className="num">Over {HORIZON} jr</th></tr></thead>
+          <thead><tr><th>Speler</th><th className="num">Nu</th><th className="num">Over {HORIZON} jr</th><th className="num">Maximum</th><th className="num">Groei</th></tr></thead>
           <tbody>
             {list.slice(0, 6).map(({ r, s }) => {
               const gap = phaseGap(r.p.positions, plek);
+              const g = growth.get(r.p.uid);
               return (
                 <tr key={r.p.uid} className={r.p.uid === current ? "font-semibold" : ""}>
                   <td className="max-w-52 truncate">
@@ -192,6 +198,8 @@ function SpotPanel({ a, c, current, close }: { a: Analysis; c: SlotComparison; c
                   </td>
                   <td className="num"><Score value={s.now} pct={pctOn(c, s.now)} /></td>
                   <td className="num">{r.p.on_loan && r.kind !== "verhuurd" ? <span className="text-[var(--text-muted)]">weg</span> : <Score value={s.future} pct={pctOn(c, s.future)} />}</td>
+                  <td className="num">{g ? <span className="inline-flex items-center gap-1.5"><GrowthBar g={g} className="w-10" /><span className="display tabular font-semibold">{g.pa}</span></span> : "–"}</td>
+                  <td className="num">{g ? <GrowthTag g={g} /> : "–"}</td>
                 </tr>
               );
             })}

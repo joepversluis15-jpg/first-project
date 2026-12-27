@@ -28,19 +28,32 @@ export const ceilingCa = (pa: number, tier?: number | null) => Math.floor(pa * (
 /** Zit hij tegen zijn plafond terwijl zijn PA nog duidelijk ruimte laat? Dan helpt alleen een nieuwe worp. */
 export const stuck = (ca: number, pa: number, tier?: number | null) => ceilingCa(pa, tier) - ca <= 2 && pa - Math.max(ca, ceilingCa(pa, tier)) >= 5;
 
-/** Groei in gewone taal: kort voor de dichte regel, en een uitleg voor wie hem openklapt. */
-export function growthNote({ ca, pa, ceiling, expected, loan }: { ca: number; pa: number; ceiling: number | null; expected: number | null; loan: boolean }): { short: string; text: string } {
+/** Hoe ver hij kan groeien en of dat nu lukt. `tag` past in een tabel, `text` legt het uit. */
+export type Growth = {
+  ca: number; pa: number; expected: number | null;
+  /** CA waarop zijn groei nu stopt; leeg als dat onbekend is */
+  ceiling: number | null;
+  state: "groeit" | "vast" | "nauwelijks" | "klaar"; tag: string; text: string;
+  /** zit vast en jij kunt daar met een nieuw contract iets aan doen */
+  contract: boolean;
+};
+
+export function growthOf({ ca, pa, age, tier, loan }: { ca: number | null; pa: number | null; age: number | null; tier?: number | null; loan: boolean }): Growth | null {
+  if (ca == null || pa == null) return null;
+  const ceiling = tier ? ceilingCa(pa, tier) : null;
+  const expected = age == null ? null : projectCa(ca, pa, age, tier);
+  // Wat hij zonder grens zou groeien: op zijn dertigste helpt een nieuw contract niet meer.
+  const free = age == null ? null : projectCa(ca, pa, age) - ca;
   const stop = Math.max(ca, Math.min(pa, ceiling ?? pa));
-  if (pa - ca <= 2) return { short: "uitgegroeid", text: "Hij is zo goed als hij ooit wordt." };
-  if (stop - ca <= 2 && pa - stop >= 5) {
-    return { short: "zit nu vast", text: `Hij kan ooit ${pa} halen, maar FM laat hem nu niet verder groeien dan ${stop}. ${loan ? "Als huurling kun jij daar niets aan doen." : "Een nieuw contract kan die grens verschuiven."}` };
+  const out = (state: Growth["state"], tag: string, text: string, contract = false): Growth => ({ ca, pa, expected, ceiling, state, tag, text, contract });
+  if (pa - ca <= 2) return out("klaar", "op max", "Hij is zo goed als hij ooit wordt.");
+  if (free != null && free < 1) return out("nauwelijks", "stopt", `Hij is op een leeftijd waarop spelers bijna niet meer groeien. Zijn maximum van ${pa} haalt hij waarschijnlijk niet.`);
+  if (stuck(ca, pa, tier)) {
+    return out("vast", "zit vast", `Hij kan ooit ${pa} halen, maar FM laat hem nu niet verder groeien dan ${stop}. ${loan ? "Als huurling kun jij daar niets aan doen." : `Een nieuw contract kan die grens verschuiven${free != null ? `: dan is er ruimte voor ongeveer +${free} in drie jaar` : ""}.`}`, !loan);
   }
-  if (expected != null && expected - ca < 1) return { short: "groeit nauwelijks nog", text: `Hij is op een leeftijd waarop spelers bijna niet meer groeien. Zijn maximum van ${pa} haalt hij waarschijnlijk niet.` };
-  const gain = expected != null ? Math.round(expected - ca) : null;
-  return {
-    short: gain != null ? `+${gain} in 3 jaar` : "kan nog groeien",
-    text: `Hij groeit naar verwachting van ${ca} naar ${expected ?? "?"} in drie jaar. ${stop < pa ? `Voorlopig stopt hij bij ${stop}, zijn maximum ooit is ${pa}.` : `Zijn maximum is ${pa}.`}`,
-  };
+  const gain = expected != null ? expected - ca : null;
+  if (gain === 0) return out("klaar", "bijna max", `Hij zit ${pa - ca} onder zijn maximum van ${pa} en groeit nu niet verder. Dat scheelt weinig.`);
+  return out("groeit", gain != null ? `+${gain}` : "groeit", `Hij groeit naar verwachting van ${ca} naar ${expected ?? "?"} in drie jaar. ${stop < pa ? `Voorlopig stopt hij bij ${stop}, zijn maximum ooit is ${pa}.` : `Zijn maximum is ${pa}.`}`);
 }
 
 type Character = { professionalism?: number | null; ambition?: number | null; determination?: number | null; injury_proneness?: number | null; strength?: number | null };

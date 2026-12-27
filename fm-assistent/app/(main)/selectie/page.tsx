@@ -1,6 +1,6 @@
 import { activeSave, analyze, competitionName, focusOf, pctOn, totalOf, type Rated } from "@/lib/fm";
 import { GROUP_LABEL, explain, retrainScore } from "@/lib/scoring";
-import { FOCUS, ceilingCa } from "@/lib/potential";
+import { FOCUS, growthOf } from "@/lib/potential";
 import { trainingFocus } from "@/lib/training";
 import { categoryAxes, countingAxes, distribution } from "@/lib/profile";
 import { phaseGap } from "@/lib/tactic";
@@ -48,9 +48,8 @@ export default async function SelectiePage() {
       spot: lineup.get(p.uid) ?? null, onLoan: !!p.on_loan && r.kind !== "verhuurd",
       scores, retrain, bestRole,
       outside: !bestRole && r.best ? { label: GROUP_LABEL[r.best.group], now: r.best.now, future: r.best.future, total: totalOf(r, r.best, focus) } : null,
-      value: p.transfer_value, contractEnd: end, rating: r.stats && r.stats.minutes >= 90 ? r.stats.rating : null,
-      ca: p.ca, pa: p.pa, projectedCa: r.projectedCa,
-      ceiling: p.pa != null && p.growth_tier ? ceilingCa(p.pa, p.growth_tier) : null,
+      value: p.transfer_value, contractEnd: end,
+      growth: growthOf({ ca: p.ca, pa: p.pa, age: p.age, tier: p.growth_tier, loan: !!p.on_loan && r.kind !== "verhuurd" }),
       facts: [
         ["Status", r.kind === "verhuurd" ? `Verhuurd aan ${p.club_name}` : p.on_loan ? `Gehuurd van ${p.loan_parent_club_name ?? "?"}` : squadStatus(p.squad_status)],
         [r.kind === "verhuurd" || p.on_loan ? "Huur tot" : "Contract tot", shortDate(end)],

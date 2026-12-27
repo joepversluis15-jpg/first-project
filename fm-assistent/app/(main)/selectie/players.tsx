@@ -6,9 +6,9 @@ import { RETRAIN_MAX_AGE, type Reason } from "@/lib/scoring";
 import type { Axis, Distribution } from "@/lib/profile";
 import { money, nl } from "@/lib/format";
 import { attrLabel } from "@/lib/attributes";
-import { growthNote } from "@/lib/potential";
+import type { Growth } from "@/lib/potential";
 import { Ability, PlayerRadar, Spread } from "../graphics";
-import { Fold, Reasons, Ring, Score, button, chip, pctColor } from "../ui";
+import { Fold, GrowthBar, GrowthTag, Reasons, Ring, Score, button, chip, pctColor } from "../ui";
 
 export type RoleScore = {
   now: number; future: number; total: number; pct: number | null; futurePct: number | null; reasons: Reason[]; note: string | null;
@@ -22,14 +22,12 @@ export type PlayerRow = {
   retrain: Record<string, { score: number; familiarity: number }>;
   /** past nergens in de tactiek: zijn beste gewone positie */
   outside: { label: string; now: number; future: number; total: number } | null;
-  ca: number | null; pa: number | null; projectedCa: number | null;
-  /** CA waarop zijn groei nu stopt; leeg als dat onbekend is */
-  ceiling: number | null;
-  value: number | null; /** contract, of huur als hij gehuurd is */ contractEnd: string | null; rating: number | null;
+  growth: Growth | null;
+  value: number | null; /** contract, of huur als hij gehuurd is */ contractEnd: string | null;
   facts: [string, string][];
 };
 type Role = { key: string; label: string; title: string; group: string; spread: Distribution | null };
-type SortKey = "name" | "age" | "now" | "future" | "total" | "pa" | "pct" | "rating" | "value" | "contract";
+type SortKey = "name" | "age" | "now" | "future" | "total" | "pa" | "groei" | "value" | "contract";
 
 const KINDS = [["eerste", "Eerste elftal"], ["jeugd", "Jeugd"], ["verhuurd", "Verhuurd"], ["", "Iedereen"]] as const;
 
@@ -54,11 +52,11 @@ export function Players({ rows, roles, focus, competition }: { rows: PlayerRow[]
       switch (sort.key as SortKey) {
         case "name": return x.r.name;
         case "age": return x.r.age;
-        case "pa": return x.r.pa;
-        case "rating": return x.r.rating;
+        case "pa": return x.r.growth?.pa ?? null;
+        // Eerst wie vastzit en met een nieuw contract verder kan, dan wie het meest groeit.
+        case "groei": { const g = x.r.growth; return g && (g.contract ? 1000 + g.pa - g.ca : (g.expected ?? g.ca) - g.ca); }
         case "value": return x.r.value;
         case "contract": return x.r.contractEnd;
-        case "pct": return x.s && "pct" in x.s ? x.s.pct : null;
         default: return x.s?.[sort.key as "now" | "future" | "total"] ?? null;
       }
     };
@@ -76,6 +74,12 @@ export function Players({ rows, roles, focus, competition }: { rows: PlayerRow[]
         return (typeof a === "string" ? a.localeCompare(String(b), "nl") : a - Number(b)) * sort.dir;
       });
   }, [rows, kind, role, q, sort]);
+
+  // Een hoog maximum: het beste kwart van je eerste elftal.
+  const high = useMemo(() => {
+    const list = rows.flatMap((r) => (r.kind === "eerste" && r.growth ? [r.growth.pa] : [])).sort((a, b) => b - a);
+    return list[Math.floor((list.length - 1) / 4)] ?? Infinity;
+  }, [rows]);
 
   const th = (key: string, label: string, num = true, title?: string) => (
     <th
@@ -130,7 +134,7 @@ export function Players({ rows, roles, focus, competition }: { rows: PlayerRow[]
             <colgroup>
               <col style={{ width: matrix ? "15rem" : undefined }} />
               <col style={{ width: matrix ? "3.5rem" : "2.8rem" }} />
-              {!matrix && <>{["4.3rem", "4rem", "3.8rem", "3.9rem", "4.2rem", "3.6rem", "4.8rem", "4.7rem"].map((width, i) => <col key={i} style={{ width }} />)}</>}
+              {!matrix && <>{["4.2rem", "3.4rem", "3.8rem", "4rem", "6.8rem", "4.7rem", "4.5rem", "4.2rem"].map((width, i) => <col key={i} style={{ width }} />)}</>}
             </colgroup>
             <thead>
               <tr>
@@ -139,13 +143,13 @@ export function Players({ rows, roles, focus, competition }: { rows: PlayerRow[]
                 {matrix ? roles.map((r) => th(`rol:${r.key}`, r.label, true, r.title)) : (
                   <>
                     <th>Rol</th>
-                    {th("pct", "Niveau", false, "Van zoveel basisspelers in je competitie is hij beter")}
                     {th("now", "Nu", true, "Score op deze rol, 1 tot 20")}
                     {th("future", "3 jaar", true, "Verwachte score over drie jaar: groei per leeftijd zoals in jouw save, tot het punt waar FM zijn groei stopt")}
                     {th("total", "Totaal", true, `Nu en later samen, volgens je focus (${focus})`)}
-                    {th("rating", "Cijfer", true, "Gemiddeld cijfer dit seizoen")}
-                    {th("value", "Waarde")}
+                    {th("pa", "Maximum", true, "Potential Ability: zo goed kan hij ooit worden, op de schaal van FM tot 200. Vol is nu, licht is wat er nog bij kan.")}
+                    {th("groei", "Groei", true, "Verwachte groei in drie jaar (CA). Sorteer hierop en wie vastzit staat bovenaan: een nieuw contract kan zijn grens verschuiven.")}
                     {th("contract", "Contract", true, "Loopt af, bij een huurling het einde van de huur")}
+                    {th("value", "Waarde")}
                   </>
                 )}
               </tr>
@@ -172,13 +176,18 @@ export function Players({ rows, roles, focus, competition }: { rows: PlayerRow[]
                     )) : (
                       <>
                         <td className="truncate text-xs text-[var(--text-secondary)]">{key ? roles.find((x) => x.key === key)!.label : <span title={`${r.outside?.label}: past niet in je tactiek`}>geen</span>}</td>
-                        <td><Level pct={full?.pct ?? null} /></td>
                         <td className="num"><Score value={s?.now} pct={full?.pct} /></td>
                         <td className="num">{r.onLoan ? <span className="text-[var(--text-muted)]">weg</span> : <Score value={s?.future} pct={full?.futurePct} />}</td>
                         <td className="num"><Score value={s?.total} /></td>
-                        <td className="num text-[var(--text-secondary)]">{r.rating != null ? r.rating.toFixed(2).replace(".", ",") : "–"}</td>
-                        <td className="num text-[var(--text-secondary)]">{money(r.value).replace(" mln", "M")}</td>
+                        <td>{r.growth ? (
+                          <span className="flex items-center gap-2">
+                            <GrowthBar g={r.growth} className="min-w-0 flex-1" />
+                            <span className={`display tabular w-9 rounded-full py-0.5 text-center font-semibold leading-none ${r.growth.pa >= high ? "bg-[var(--tint)] text-[var(--accent)]" : ""}`}>{r.growth.pa}</span>
+                          </span>
+                        ) : "–"}</td>
+                        <td className="num">{r.growth ? <GrowthTag g={r.growth} /> : "–"}</td>
                         <td className="num text-[var(--text-secondary)]">{r.contractEnd ? r.contractEnd.slice(0, 7).split("-").reverse().join("-") : "–"}</td>
+                        <td className="num text-[var(--text-secondary)]">{money(r.value).replace(" mln", "M")}</td>
                       </>
                     )}
                   </tr>
@@ -194,23 +203,13 @@ export function Players({ rows, roles, focus, competition }: { rows: PlayerRow[]
       </div>
       <p className="text-xs text-[var(--text-muted)]">
         {matrix && "Dun en grijs: die positie kent hij nog niet, dit wordt zijn score als je hem volledig omschoolt. "}
-        Kleur: groen is top 25% en rood onderste 25% van de basisspelers op die positie in je competitie. Totaal weegt nu en later volgens je focus ({focus}). {nl(shown.length)} spelers.
+        Kleur: groen is top 25% en rood onderste 25% van de basisspelers op die positie in je competitie. {!matrix && Number.isFinite(high) && `Paars bij Maximum: ${high} of hoger, het beste kwart van je eerste elftal. `}Totaal weegt nu en later volgens je focus ({focus}). {nl(shown.length)} spelers.
       </p>
     </div>
   );
 }
 
-/** Balkje: van zoveel procent van de basisspelers op zijn positie is hij beter. */
-function Level({ pct }: { pct: number | null }) {
-  if (pct == null) return <span className="text-[var(--text-muted)]">–</span>;
-  return (
-    <span className="block h-1.5 rounded-full bg-[var(--track)]" role="img" aria-label={`Beter dan ${pct}%`} title={`Beter dan ${pct}% van de basisspelers op deze positie`}>
-      <span className="block h-full rounded-full" style={{ width: `${Math.max(4, pct)}%`, background: pct >= 75 ? "var(--good)" : pct <= 25 ? "var(--critical)" : "var(--series-1)" }} />
-    </span>
-  );
-}
-
-type Part = "waarom" | "competitie" | "groei" | "contract";
+type Part = "waarom" | "competitie" | "contract";
 
 /** Eén speler in het kort; elk onderdeel klapt open. Er is er één tegelijk open, en die blijft open bij de volgende speler. */
 function Dossier({ r, roles, initial, competition, open, toggle }: { r: PlayerRow; roles: Role[]; initial: string | null; competition: string; open: Part | null; toggle: (p: Part) => void }) {
@@ -219,7 +218,7 @@ function Dossier({ r, roles, initial, competition, open, toggle }: { r: PlayerRo
   const s = key ? r.scores[key] : null;
   const mine = roles.filter((x) => r.scores[x.key]);
   const fold = (p: Part) => ({ open: open === p, onToggle: () => toggle(p) });
-  const growth = r.ca != null && r.pa != null ? growthNote({ ca: r.ca, pa: r.pa, ceiling: r.ceiling, expected: r.projectedCa, loan: r.onLoan }) : null;
+  const { growth } = r;
   const warnings = [s?.note, ...r.facts.filter(([k]) => k === "Let op").map(([, v]) => v)].filter(Boolean);
   const facts = r.facts.filter(([k]) => k !== "Let op");
   const until = facts.find(([k]) => k === "Contract tot" || k === "Huur tot");
@@ -247,6 +246,13 @@ function Dossier({ r, roles, initial, competition, open, toggle }: { r: PlayerRo
         {!s && <p className="mt-2 text-xs text-[var(--text-secondary)]">Hij speelt geen positie uit je tactiek{r.outside ? `. Als ${r.outside.label.toLowerCase()} scoort hij ${nl(r.outside.now, 1)}` : ""}. Daarom is er geen vergelijking met de competitie.</p>}
         {warnings.map((w) => <p key={w} className="mt-2 text-xs text-[var(--critical)]">{w}</p>)}
       </div>
+      {growth && (
+        <div className="border-t border-[var(--border)] px-3 py-2">
+          <div className="mb-2 flex items-center justify-between text-xs"><h3 className="font-semibold" title="CA is hoe goed hij nu is, PA hoe goed hij ooit kan worden. FM rekent van 1 tot 200.">Groei</h3><GrowthTag g={growth} /></div>
+          <Ability ca={growth.ca} expected={growth.expected} ceiling={growth.ceiling} pa={growth.pa} />
+          <p className="mt-1.5 text-xs text-[var(--text-secondary)]">{growth.text}</p>
+        </div>
+      )}
       {s && role && (
         <>
           <Fold title="Waarom deze score" brief={top || "rond het gemiddelde"} {...fold("waarom")}>
@@ -263,13 +269,6 @@ function Dossier({ r, roles, initial, competition, open, toggle }: { r: PlayerRo
             )} />
           </Fold>
         </>
-      )}
-      {growth && (
-        <Fold title="Groei" brief={growth.short} {...fold("groei")}>
-          <p className="mb-3 text-xs">{growth.text}</p>
-          <Ability ca={r.ca} expected={r.projectedCa} ceiling={r.ceiling} pa={r.pa} />
-          <p className="mt-2 text-xs text-[var(--text-muted)]">CA is hoe goed hij nu is, PA hoe goed hij ooit kan worden. FM rekent van 1 tot 200.</p>
-        </Fold>
       )}
       <Fold title="Contract en seizoen" brief={until ? `tot ${until[1]}` : ""} {...fold("contract")}>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
