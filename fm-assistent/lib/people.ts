@@ -1,6 +1,6 @@
 import "server-only";
 import { eligibleFamiliarity, groupScore, rangeScore, ownScore, MIN_FAMILIARITY, type Spot } from "./scoring";
-import { futureFromStars } from "./potential";
+import { scoutFuture } from "./potential";
 import { playerFuture, type Analysis, type Player } from "./fm";
 import { exact, type Level, type Range } from "./compare";
 import { playsOn, priceOf, type Scout } from "./scouted";
@@ -45,7 +45,7 @@ export function scoutPerson(s: Scout): Person | null {
       const r = rangeScore(s.attributes, role.group, role.role);
       if (!r) return null;
       return {
-        low: r.low, now: r.mid, high: r.high, future: futureFromStars(r.mid, s.ca_stars, s.pa_stars, s.currentAge),
+        low: r.low, now: r.mid, high: r.high, future: scoutFuture(r.mid, s),
         fits: role.plekken.some((k) => playsOn(s, k.slot)),
       };
     },
@@ -78,8 +78,8 @@ export function planScout(s: Scout, i: number): PlanPlayer {
     uid: s.player_uid ?? -1 - i, name: s.name, attributes: null,
     positions: Object.fromEntries(s.codes.map((c) => [CODE_KEYS[c] ?? c.toLowerCase(), 20])),
     now: score,
-    // Zonder sterren is groei onbekend: dan blijft zijn score gelijk.
-    later: (spot) => { const x = score(spot); return x == null ? null : futureFromStars(x, s.ca_stars, s.pa_stars, s.currentAge) ?? x; },
+    // Zonder PA en sterren is groei onbekend: dan blijft zijn score gelijk.
+    later: (spot) => { const x = score(spot); return x == null ? null : scoutFuture(x, s) ?? x; },
     hereNow: true, hereLater: true,
   };
 }

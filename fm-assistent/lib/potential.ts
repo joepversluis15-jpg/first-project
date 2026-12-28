@@ -90,10 +90,15 @@ export function futureScore(score: number, ca: number, pa: number, age: number, 
   return round1(Math.min(20, Math.max(1, score + growth - old)));
 }
 
-/** Voor een gescoute speler: alleen de sterren die je scouts zien, nooit de echte PA. */
-export function futureFromStars(score: number, caStars: number | null, paStars: number | null, age: number | null): number | null {
-  if (caStars == null || paStars == null || age == null) return null;
-  return futureScore(score, 0, Math.max(0, paStars - caStars) * CA_PER_STAR, age);
+/** `ability` is de echte CA en PA uit de save: alleen om mee te rekenen, nooit tonen of naar de browser sturen. */
+export type Scouted = { currentAge: number | null; ca_stars: number | null; pa_stars: number | null; ability: { ca: number; pa: number } | null };
+
+/** Score van een gescoute speler over drie seizoenen: met zijn echte CA en PA, en alleen als die onbekend zijn met de sterren. */
+export function scoutFuture(score: number, { currentAge: age, ability, ca_stars, pa_stars }: Scouted): number | null {
+  if (age == null) return null;
+  if (ability) return futureScore(score, ability.ca, ability.pa, age);
+  if (ca_stars == null || pa_stars == null) return null;
+  return futureScore(score, 0, Math.max(0, pa_stars - ca_stars) * CA_PER_STAR, age);
 }
 
 export type Focus = "nu" | "balans" | "toekomst";

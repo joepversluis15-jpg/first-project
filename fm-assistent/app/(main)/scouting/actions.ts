@@ -5,7 +5,7 @@ import { requireOwner } from "@/lib/auth";
 import { activeSave } from "@/lib/fm";
 import { SLOT_GROUP } from "@/lib/scoring";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { candidateByUid, extractScreenshot, matchPlayer, reviewSchema, saveScouted, type Candidate, type ExtractedPlayer } from "@/lib/scouting";
+import { candidateByUid, extractScreenshot, matchPlayer, reviewSchema, saveScouted, starRowsSchema, type Candidate, type ExtractedPlayer } from "@/lib/scouting";
 
 export type Review = ExtractedPlayer & { match: Candidate | null };
 export type ReadResult = { ok: true; players: Review[] } | { ok: false; message: string };
@@ -21,7 +21,8 @@ export async function readScreenshot(formData: FormData): Promise<ReadResult> {
   if (!(file instanceof File) || !TYPES.has(file.type)) return { ok: false, message: "Alleen PNG, JPEG of WebP." };
   if (file.size > 4 * 1024 * 1024) return { ok: false, message: "Afbeelding is groter dan 4 MB." };
   try {
-    const extracted = await extractScreenshot(new Uint8Array(await file.arrayBuffer()), file.type);
+    const rows = starRowsSchema.parse(JSON.parse(String(formData.get("stars") ?? "[]")));
+    const extracted = await extractScreenshot(new Uint8Array(await file.arrayBuffer()), file.type, rows);
     return { ok: true, players: await Promise.all(extracted.map(async (p) => ({ ...p, match: await matchPlayer(save, p) }))) };
   } catch (e) {
     console.error("readScreenshot", e);

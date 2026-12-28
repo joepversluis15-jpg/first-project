@@ -2,21 +2,29 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Swap, button } from "../ui";
+import { starRows, type StarRow } from "@/lib/stars";
 import { Stars } from "./dossier";
 import { findPlayer, readScreenshot, saveReviewed, type Review, type Saved } from "./actions";
 
 type Item = { id: number; state: "bezig" | "controle" | "fout"; message?: string; players: Review[]; preview: string };
 export type Key = { key: string; label: string };
 
-/** Verkleint een screenshot tot max. 2000 px breed als JPEG, zodat hij snel en binnen de limiet gaat. */
-async function shrink(file: Blob): Promise<Blob> {
+/**
+ * Telt de sterren op het originele beeld en verkleint het daarna tot max. 2000 px breed als JPEG, zodat het snel en
+ * binnen de limiet gaat. Die volgorde moet zo: na verkleinen zijn halve sterren niet meer te zien.
+ */
+async function prepare(file: Blob): Promise<{ image: Blob; stars: StarRow[] }> {
   const bmp = await createImageBitmap(file);
+  const full = new OffscreenCanvas(bmp.width, bmp.height).getContext("2d", { willReadFrequently: true })!;
+  full.drawImage(bmp, 0, 0);
+  const stars = starRows(full.getImageData(0, 0, bmp.width, bmp.height));
   const scale = Math.min(1, 2000 / bmp.width);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bmp.width * scale);
   canvas.height = Math.round(bmp.height * scale);
   canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/jpeg", 0.9));
+  const image = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/jpeg", 0.9));
+  return { image, stars };
 }
 
 export function Upload({ keys, onSaved }: { keys: Key[]; onSaved: (saved: Saved[]) => void }) {
@@ -35,7 +43,9 @@ export function Upload({ keys, onSaved }: { keys: Key[]; onSaved: (saved: Saved[
       queue.current = queue.current.then(async () => {
         try {
           const fd = new FormData();
-          fd.set("image", await shrink(f), "screenshot.jpg");
+          const { image, stars } = await prepare(f);
+          fd.set("image", image, "screenshot.jpg");
+          fd.set("stars", JSON.stringify(stars));
           const r = await readScreenshot(fd);
           if (!r.ok) patch(id, { state: "fout", message: r.message });
           else if (!r.players.length) patch(id, { state: "fout", message: "Geen speler gevonden op dit screenshot." });
@@ -151,9 +161,12 @@ function ReviewRow({ p, keys, single, onChange, onRemove }: { p: Review; keys: K
   const doubts = [
     !p.match && "niet gevonden in je save, controleer de naam",
     !p.positions.length && !p.match && "positie onbekend",
-    (p.ca_stars == null || p.pa_stars == null) && "sterren ontbreken, zonder telt potentie niet mee",
+    !p.match && (p.ca_stars == null || p.pa_stars == null) && "sterren niet volledig in beeld, vul ze zelf in of maak de kolommen Ability en Potential in FM breder",
     missing.length > 0 && `niet zichtbaar: ${missing.map((k) => k.label).join(", ")}`,
   ].filter(Boolean);
+
+  const span = (label: string, r?: { min: number; max: number }) => r && r.max > r.min && `${label} ${String(r.min).replace(".", ",")} tot ${String(r.max).replace(".", ",")}`;
+  const unsure = [span("nu", p.star_range?.ca), span("potentie", p.star_range?.pa)].filter(Boolean);
 
   const setAttr = (key: string, text: string) => {
     const others = p.attributes.filter((a) => a.key !== key);
@@ -186,6 +199,7 @@ function ReviewRow({ p, keys, single, onChange, onRemove }: { p: Review; keys: K
         </span>
       </div>
       {doubts.length > 0 && <p className="mt-1 text-xs text-[var(--text-secondary)]">Let op: {doubts.join("; ")}.</p>}
+      {unsure.length > 0 && <p className="mt-1 text-xs text-[var(--text-secondary)]">Nog onzeker (witte sterren): {unsure.join(", ")}.</p>}
       {open && (
         <div className="mt-2 flex flex-wrap gap-2">
           {mine.map((k) => (

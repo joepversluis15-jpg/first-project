@@ -59,7 +59,7 @@ ATTRS = [
 ]
 POSITIONS = ["gk", "dl", "dc", "dr", "dm", "ml", "mc", "mr", "aml", "amc", "amr", "stc", "wbl", "wbr"]
 LIGHT_DROP = {
-    "ca", "pa", "growth_tier", "positions", "attributes", "personality", "left_foot", "right_foot",
+    "growth_tier", "positions", "attributes", "personality", "left_foot", "right_foot",
     "sharpness", "condition", "height_cm", "team_slot", "squad_status", "loan_parent_club_uid",
 }
 PERSONALITY = ["adaptability", "ambition", "loyalty", "pressure", "professionalism", "sportsmanship", "temperament", "controversy"]
@@ -402,7 +402,7 @@ def extract(path: Path) -> dict:
 
         # Volledige attributen alleen voor je eigen spelers en de clubs in die competities (voor de
         # vergelijking). Van alle andere spelers alleen wat nodig is om een scoutingrapport aan een
-        # speler te koppelen; hun echte attributen gaan bewust niet mee.
+        # speler te koppelen, plus CA en PA voor de verwachting over drie jaar; hun echte attributen gaan bewust niet mee.
         comp_clubs = {r["club_uid"] for comp in competitions for r in comp["standings"]}
 
         with growth_tiers() as raw_tiers:
@@ -430,8 +430,9 @@ def extract(path: Path) -> dict:
                 "club_name": p.club_name,
                 "team_slot": p.team_slot,
                 "detailed": detailed,
-                "ca": p.ability.current if detailed else None,
-                "pa": p.ability.potential if detailed else None,
+                # Van iedereen: de app rekent ermee voor gescoute spelers, maar toont ze alleen van je eigen spelers.
+                "ca": p.ability.current,
+                "pa": p.ability.potential,
                 "growth_tier": tiers.get(p.uid) or None if own else None,  # nooit van andere clubs
                 "reputation_current": p.reputation.current,
                 "reputation_world": p.reputation.world,

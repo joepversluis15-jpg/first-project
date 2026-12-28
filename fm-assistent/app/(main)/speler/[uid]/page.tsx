@@ -106,7 +106,7 @@ export default async function SpelerPage({ params }: PageProps<"/speler/[uid]">)
         <div className="flex flex-col gap-3 md:col-span-2 md:grid md:grid-cols-2 md:items-start">
           <Card
             title="Groei"
-            sub={rated ? `CA ${rated.p.ca ?? "–"}, verwacht ${rated.projectedCa ?? "–"} over ${HORIZON} jaar, ${rated.p.pa != null && rated.p.growth_tier && ceilingCa(rated.p.pa, rated.p.growth_tier) < rated.p.pa ? `plafond nu ${Math.max(rated.p.ca ?? 0, ceilingCa(rated.p.pa, rated.p.growth_tier))}, ` : ""}PA ${rated.p.pa ?? "–"}` : "Volgens de sterren van je scouts"}
+            sub={rated ? `CA ${rated.p.ca ?? "–"}, verwacht ${rated.projectedCa ?? "–"} over ${HORIZON} jaar, ${rated.p.pa != null && rated.p.growth_tier && ceilingCa(rated.p.pa, rated.p.growth_tier) < rated.p.pa ? `plafond nu ${Math.max(rated.p.ca ?? 0, ceilingCa(rated.p.pa, rated.p.growth_tier))}, ` : ""}PA ${rated.p.pa ?? "–"}` : "Verwachting over drie jaar"}
           >
             {points.length > 1 ? (
               <>

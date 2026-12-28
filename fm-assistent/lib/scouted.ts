@@ -2,7 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "./supabase/admin";
 import { focusOf, goalsOn, pctOn, type Analysis, type Save } from "./fm";
 import { SECOND_POSITION, codesFitSlot, explain, rangeScore, scoutCodes, type Reason, type Slot } from "./scoring";
-import { blend, futureFromStars } from "./potential";
+import { blend, scoutFuture, type Scouted } from "./potential";
 import { cleanMoney, parseMoney, verdict, type Verdict } from "./verdict";
 import { phasesOf, type Plek, type RoleKey } from "./tactic";
 import { percentile } from "./scoring";
@@ -14,13 +14,13 @@ type Row = {
   value_text: string | null; asking_text: string | null; wage_text: string | null; contract_text: string | null; notes: string | null;
   updated_at: string; extra: { positions?: string[]; hidden?: string[] } | null; shortlist: boolean; my_note: string | null;
 };
-/** Uit de save alleen wat niets zegt over kwaliteit: nooit attributen, CA of PA van spelers van andere clubs. */
+/** Uit de save alleen wat niets zegt over kwaliteit. CA en PA staan apart in `ability`; attributen komen nooit mee. */
 type SaveInfo = {
   uid: number; club_uid: number | null; club_name: string | null; age: number | null; natural_positions: string[] | null;
   wage: number | null; contract_end: string | null;
 };
 
-export type Scout = Row & { info: SaveInfo | null; club: string | null; codes: string[]; currentAge: number | null };
+export type Scout = Row & Scouted & { info: SaveInfo | null; club: string | null; codes: string[] };
 
 export async function loadScouted(save: Save): Promise<Scout[]> {
   const db = supabaseAdmin();
@@ -28,19 +28,23 @@ export async function loadScouted(save: Save): Promise<Scout[]> {
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as Row[];
   const info = new Map<number, SaveInfo>();
+  const ability = new Map<number, Scouted["ability"]>();
   const uids = rows.map((r) => r.player_uid).filter((u): u is number => u != null);
   if (uids.length) {
     const { data: ps, error: e2 } = await db.from("fm_players")
-      .select("uid,club_uid,club_name,age,natural_positions,wage,contract_end").eq("sync_id", save.current_sync_id!).in("uid", uids);
+      .select("uid,club_uid,club_name,age,natural_positions,wage,contract_end,ca,pa").eq("sync_id", save.current_sync_id!).in("uid", uids);
     if (e2) throw new Error(e2.message);
-    for (const p of (ps ?? []) as SaveInfo[]) info.set(p.uid, p);
+    for (const { ca, pa, ...p } of (ps ?? []) as (SaveInfo & { ca: number | null; pa: number | null })[]) {
+      info.set(p.uid, p);
+      if (ca != null && pa != null && pa > 0) ability.set(p.uid, { ca, pa });
+    }
   }
   return rows
     .map((r) => {
       const i = r.player_uid != null ? info.get(r.player_uid) ?? null : null;
       const seen = scoutCodes(r.position, r.extra?.positions ?? []);
       return {
-        ...r, info: i, club: i?.club_name ?? r.club_name, currentAge: i?.age ?? r.age,
+        ...r, info: i, ability: (r.player_uid != null && ability.get(r.player_uid)) || null, club: i?.club_name ?? r.club_name, currentAge: i?.age ?? r.age,
         codes: seen.length ? seen : i?.natural_positions ?? [],
       };
     })
@@ -91,7 +95,7 @@ export function rateScout(s: Scout, a: Analysis): ScoutRating[] {
       const { plek, x } = starterOn(a, role);
       const r = rangeScore(s.attributes, plek.group, plek.role);
       if (!r) return [];
-      const future = futureFromStars(r.mid, s.ca_stars, s.pa_stars, s.currentAge);
+      const future = scoutFuture(r.mid, s);
       const then = laterOn(a, role).score;
       const starter = x.score != null ? { now: x.score, future: then ?? x.score } : null;
       const reserve = Math.max(0, ...a.rated.filter((q) => !inXi.has(q.p.uid) && q.kind !== "verhuurd").map((q) => q.spots.get(plek.n)?.now ?? 0)) || null;

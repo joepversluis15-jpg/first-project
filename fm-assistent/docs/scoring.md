@@ -63,7 +63,9 @@ Bij een huurling telt de status niet, want die is van zijn eigen club.
   "bijna max" hebben vrijwel niets meer te winnen, "stopt" is vanaf ongeveer 29 jaar.
 - **Achteruitgang:** begint tussen 27 en 33 jaar, afhankelijk van karakter, Injury Proneness, Strength en positie. Het
   eerste jaar kost 0,25 punt, elk volgend jaar 0,5.
-- **Over 3 jaar (gescoute spelers):** alleen de sterren van je scouts, nooit de echte PA. Zonder sterren: "?".
+- **Over 3 jaar (gescoute spelers):** met de echte CA en PA uit je save, zonder groeiplafond. De app rekent er alleen mee en
+  toont ze nergens (keuze van Joep, 28 december 2026). Staat hij niet in je save, dan tellen de sterren. Zonder beide: "?".
+- **Sterren uit een screenshot:** geteld uit de pixels (`lib/stars.ts`), niet door het AI-model. Witte sterren tellen half.
 - **Totaal:** nu en later samen. Focus Nu telt later niet mee, Balans voor 35%, Toekomst voor 65%. Bij een
   huurling telt alleen nu.
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blend, ceilingCa, declineAge, futureFromStars, futureScore, growthOf, projectCa, stuck } from "./potential.ts";
+import { blend, ceilingCa, declineAge, futureScore, growthOf, projectCa, scoutFuture, stuck } from "./potential.ts";
 
 test("growth follows age and never passes PA", () => {
   assert.equal(projectCa(100, 180, 17), 128); // 13 + 7,4 + 7,4
@@ -16,10 +16,18 @@ test("a young talent gains, a player at his ceiling does not, a veteran declines
   assert.ok(futureScore(15, 145, 145, 29) < 15 && futureScore(15, 145, 145, 29) > futureScore(15, 145, 145, 33));
 });
 
-test("scouted potential uses the stars and stays unknown without them", () => {
-  assert.ok(futureFromStars(13, 3, 4.5, 19)! > 13);
-  assert.equal(futureFromStars(13, 3, null, 19), null);
-  assert.equal(futureFromStars(13, 4, 4, 22), 13);
+const scout = (currentAge: number | null, ca_stars: number | null, pa_stars: number | null, ability: { ca: number; pa: number } | null = null) => ({ currentAge, ca_stars, pa_stars, ability });
+
+test("a scouted player is projected with his real CA and PA, whatever the stars say", () => {
+  assert.equal(scoutFuture(13, scout(20, 3, 5, { ca: 140, pa: 142 })), futureScore(13, 140, 142, 20));
+  assert.equal(scoutFuture(13, scout(20, null, null, { ca: 120, pa: 160 })), futureScore(13, 120, 160, 20));
+  assert.equal(scoutFuture(13, scout(null, 3, 5, { ca: 120, pa: 160 })), null);
+});
+
+test("without CA and PA the stars decide, and without stars it stays unknown", () => {
+  assert.ok(scoutFuture(13, scout(19, 3, 4.5))! > 13);
+  assert.equal(scoutFuture(13, scout(19, 3, null)), null);
+  assert.equal(scoutFuture(13, scout(22, 4, 4)), 13);
 });
 
 test("focus decides how much the future counts", () => {
