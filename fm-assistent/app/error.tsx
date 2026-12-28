@@ -17,7 +17,7 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
   }, [offline, retry]);
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 py-16">
+    <div className="mx-auto w-full max-w-xl px-4 py-16">
       <div className="card p-6">
         <h1 className="text-lg font-semibold">
           {offline ? "Geen verbinding met de database" : "Er ging iets mis"}
@@ -35,6 +35,6 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
           Opnieuw proberen
         </button>
       </div>
-    </main>
+    </div>
   );
 }

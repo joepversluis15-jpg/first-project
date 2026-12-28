@@ -1,6 +1,7 @@
 # Start de FM Assistent op deze pc. Wordt aangeroepen door de snelkoppeling "FM Assistent" (of start-fm.cmd).
 # - Sync en website draaien onzichtbaar op de achtergrond; hun uitvoer staat in logs\sync.log en logs\website.log.
 # - Draait alles al? Dan gaat alleen de browser open. Nog een keer klikken is dus veilig.
+#   Is de code intussen veranderd, dan start de website eerst opnieuw met de nieuwe versie.
 # - De browser gaat pas open als de site klaar is. Gaat er iets mis, dan verschijnt een melding.
 # - Stoppen: de knop Stop in de site, of stop-fm.cmd.
 # Parameter -Dev (via "start-fm.cmd dev"): ontwikkelmodus met hot reload in plaats van de snelle productiemodus.
@@ -49,6 +50,28 @@ function Test-Sync {
     Where-Object { $_.CommandLine -like "*fm_sync.py*watch*" })
 }
 
+function Test-Stale {
+  # Is de code nieuwer dan de laatste build?
+  $buildId = Join-Path $here ".next\BUILD_ID"
+  if (-not (Test-Path $buildId)) { return $true }
+  $sources = @("app", "lib", "public") | ForEach-Object { Join-Path $here $_ } | Where-Object { Test-Path $_ } |
+    ForEach-Object { Get-ChildItem $_ -Recurse -File }
+  $sources += @("package.json", "package-lock.json", "next.config.ts", "proxy.ts", ".env.local") |
+    ForEach-Object { Join-Path $here $_ } | Where-Object { Test-Path $_ } | ForEach-Object { Get-Item $_ }
+  $newest = ($sources | Measure-Object LastWriteTime -Maximum).Maximum
+  return (Get-Item $buildId).LastWriteTime -lt $newest
+}
+
+function Stop-OldSite {
+  # Alleen onze eigen website in productiemodus; de sync en een ontwikkelserver blijven draaien.
+  $ids = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
+  foreach ($id in $ids) {
+    $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id"
+    if ($p.CommandLine -and $p.CommandLine.Contains($here) -and $p.CommandLine -match '\sstart\s') { Stop-Process -Id $id -Force }
+  }
+  for ($i = 0; $i -lt 20 -and (Test-Port); $i++) { Start-Sleep -Milliseconds 250 }
+}
+
 function Start-Hidden($dir, $command, $log) {
   # Onzichtbaar venster; alle uitvoer naar het logbestand (wordt bij elke start overschreven).
   Start-Process cmd -ArgumentList '/c', "$command > `"$log`" 2>&1" -WorkingDirectory $dir -WindowStyle Hidden
@@ -66,20 +89,15 @@ try {
     Start-Hidden (Join-Path $here "sync") "uv run fm_sync.py watch" (Join-Path $logs "sync.log")
   }
 
-  # 2. Website, als die nog niet draait.
+  # 2. Website, als die nog niet draait of nog de oude versie is.
+  $stale = Test-Stale
+  if (-not $Dev -and $stale -and (Test-Port)) { Stop-OldSite }
   if (-not (Test-Port)) {
     $tray.ShowBalloonTip(5000, "FM Assistent", "Wordt gestart. De browser opent vanzelf.", "Info")
     if ($Dev) {
       $cmd = 'npm run dev -- -H 127.0.0.1 -p 3000'
     } else {
       # Productiemodus (next start) is veel sneller dan next dev. Alleen opnieuw bouwen (~30 s) als de code veranderde.
-      $buildId = Join-Path $here ".next\BUILD_ID"
-      $sources = @("app", "lib", "public") | ForEach-Object { Join-Path $here $_ } | Where-Object { Test-Path $_ } |
-        ForEach-Object { Get-ChildItem $_ -Recurse -File }
-      $sources += @("package.json", "package-lock.json", "next.config.ts", "proxy.ts", ".env.local") |
-        ForEach-Object { Join-Path $here $_ } | Where-Object { Test-Path $_ } | ForEach-Object { Get-Item $_ }
-      $newest = ($sources | Measure-Object LastWriteTime -Maximum).Maximum
-      $stale = -not (Test-Path $buildId) -or (Get-Item $buildId).LastWriteTime -lt $newest
       $start = 'npm run start -- -H 127.0.0.1 -p 3000'
       $cmd = if ($stale) { "npm run build && $start" } else { $start }
     }

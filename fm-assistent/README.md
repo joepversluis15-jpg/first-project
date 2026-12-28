@@ -23,7 +23,7 @@ werkt die modus nooit; daar geldt de gewone inloglink.
 
 De website draait in **productiemodus** (`next build` + `next start`): pagina's laden in ~0,2 s. Het script
 bouwt alleen opnieuw (~30 s) als er sinds de laatste build iets in `app/`, `lib/`, `public/` of de config
-veranderde. Na een codewijziging: klik in de site op **Stop** en start daarna "FM Assistent" weer.
+veranderde. Na een codewijziging: dubbelklik "FM Assistent" weer, dan start de site opnieuw met de nieuwe versie.
 `start-fm.cmd dev` start de ontwikkelmodus met hot reload (veel langzamer, alleen voor het aanpassen van code).
 
 ## Snelheid
