@@ -4,7 +4,7 @@ import { focusOf, goalsOn, pctOn, type Analysis, type Save } from "./fm";
 import { SECOND_POSITION, codesFitSlot, explain, rangeScore, scoutCodes, type Reason, type Slot } from "./scoring";
 import { blend, scoutFuture, type Scouted } from "./potential";
 import { cleanMoney, parseMoney, verdict, type Verdict } from "./verdict";
-import { phasesOf, type Plek, type RoleKey } from "./tactic";
+import { phasesOf, posName, type Plek, type RoleKey } from "./tactic";
 import { percentile } from "./scoring";
 
 type Range = { min: number; max: number };
@@ -42,10 +42,9 @@ export async function loadScouted(save: Save): Promise<Scout[]> {
   return rows
     .map((r) => {
       const i = r.player_uid != null ? info.get(r.player_uid) ?? null : null;
-      const seen = scoutCodes(r.position, r.extra?.positions ?? []);
       return {
         ...r, info: i, ability: (r.player_uid != null && ability.get(r.player_uid)) || null, club: i?.club_name ?? r.club_name, currentAge: i?.age ?? r.age,
-        codes: seen.length ? seen : i?.natural_positions ?? [],
+        codes: scoutCodes(r.position, r.extra?.positions ?? [], i?.natural_positions ?? []),
       };
     })
     .filter((r) => r.info?.club_uid !== save.managed_club_uid); // inmiddels van jou: staat bij Selectie
@@ -151,7 +150,7 @@ export function whyUnrated(s: Scout, a: Analysis): string {
   const off = hiddenRoles(s, a);
   if (off.length && !a.plekken.some((p) => playsOn(s, p.slot))) return `door jou weggehaald bij ${off.map((r) => r.label).join(", ")}`;
   const fits = a.plekken.some((p) => playsOn(s, p.slot));
-  return fits ? "te weinig attributen bekend, maak een screenshot van zijn profiel" : `${s.codes.join(", ")} zit niet in je tactiek`;
+  return fits ? "te weinig attributen bekend, maak een screenshot van zijn profiel" : `${s.codes.map(posName).join(", ")} zit niet in je tactiek`;
 }
 
 export const priceOf = (s: Scout) => ({

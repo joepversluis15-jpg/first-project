@@ -14,7 +14,6 @@ export function Needs({ needs, mode, role, counts, onRole }: { needs: Need[]; mo
         <h2 className="text-sm font-semibold">Eerst vervangen</h2>
         <span className="ml-auto text-[11px] text-[var(--text-muted)]" title="Doelsaldo per seizoen dat je mist tegenover de beste 25% van je competitie op die plek">mist doelsaldo</span>
       </div>
-      <button type="button" aria-pressed={!role} onClick={() => onRole("")} className={`w-full rounded-lg px-1.5 py-1 text-left text-xs ${role ? "text-[var(--accent)] hover:bg-[var(--hover)]" : "bg-[var(--tint)] font-semibold"}`}>Alle posities</button>
       <ol>
         {list.map((x, i) => {
           const on = role === x.role, miss = x.goals[mode];

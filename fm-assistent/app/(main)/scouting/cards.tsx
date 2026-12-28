@@ -5,7 +5,6 @@ import { Fragment, useEffect, useMemo, useOptimistic, useRef, useState, useTrans
 import { signed } from "@/lib/format";
 import type { Mode } from "@/lib/replace";
 import { Score, button, chip } from "../ui";
-import { Board } from "./board";
 import { Dossier } from "./dossier";
 import { EveryRole } from "./every-role";
 import { GainMap } from "./map";
@@ -14,8 +13,8 @@ import { Upload, type Key } from "./upload";
 import { deleteScouted, restoreScouted, setPlaces, updateScouted, type Saved } from "./actions";
 import { MODES, TONE, gain, gainColor, gainOrder, sortScore, pairKey, type CardData, type CardRating, type Fit, type Need, type Pair, type PlanIds, type RoleSpot } from "./types";
 
-type View = "lijst" | "kaart" | "positie";
-const VIEWS: [View, string][] = [["lijst", "Lijst"], ["kaart", "Kaart"], ["positie", "Per positie"]];
+type View = "lijst" | "kaart";
+const VIEWS: [View, string][] = [["lijst", "Lijst"], ["kaart", "Kaart"]];
 const PAGE = 25;
 /** Hoogste eerst, onbekend onderaan. Twee keer oneindig is gelijk. */
 const order = (a: number | null, b: number | null) => (a === b ? 0 : a == null ? -1 : b == null ? 1 : a > b ? 1 : -1);
@@ -186,6 +185,9 @@ export function Cards({ keys, cards: saved, roles: spots, needs, initialRole, fo
   const current = fits.find((x) => x.c.id === picked?.id) ?? fits[0] ?? null;
   const currentRole = !current ? "" : role || (current.c.id === picked?.id && current.c.ratings.some((r) => r.key === picked.role) ? picked.role : current.r!.key);
   const shown = fits.slice(0, limit).map(({ c, r }): Pair => ({ id: c.id, name: c.name, slot: r!.slot, label: r!.label }));
+  // Tellingen volgen de shortlist: het getal op de knop is wat je ziet als je klikt.
+  const listed = cards.filter((c) => !shortlist || c.shortlist);
+  const filter = (k: string) => { setRole(k); setLimit(PAGE); };
   const every = shown.length > 0 && shown.every((p) => chosen.has(pairKey(p)));
   const roleSpot = spots.find((r) => r.key === role) ?? null;
   const head = (on: boolean) => (on ? "font-semibold text-[var(--text-primary)]" : "hover:text-[var(--text-primary)]");
@@ -210,27 +212,33 @@ export function Cards({ keys, cards: saved, roles: spots, needs, initialRole, fo
         <span className="seg" role="group" aria-label="Beste voor je team">
           {MODES.map(([m, l]) => <button key={m} type="button" aria-pressed={mode === m && !young} title={m === "samen" ? `Weegt nu en later volgens je focus (${focus})` : undefined} className={chip(mode === m && !young)} onClick={() => { setMode(m); setYoung(false); }}>{l}</button>)}
         </span>
-        <span className="text-xs text-[var(--text-secondary)]">{role ? spots.find((r) => r.key === role)?.label : "Alle posities"} · <span className="tabular">{fits.length}</span> kandidaten</span>
+        <span className="seg" role="group" aria-label="Filter op positie">
+          {[{ key: "", label: "Alle", title: "Alle posities", n: listed.filter((c) => c.ratings.length).length }, ...spots.map((r) => ({ ...r, n: listed.filter((c) => c.ratings.some((x) => x.key === r.key)).length }))].map((r) => (
+            <button key={r.key} type="button" aria-pressed={role === r.key} title={`${r.title}: ${r.n} spelers`} className={chip(role === r.key)} onClick={() => filter(r.key === role ? "" : r.key)}>
+              {r.label}<span className="tabular text-[11px] font-normal text-[var(--text-muted)]">{r.n}</span>
+            </button>
+          ))}
+        </span>
         <span className="ml-auto flex items-center gap-1.5">
           <button type="button" aria-pressed={shortlist} title="Alleen je shortlist" className={chip(shortlist)} onClick={() => setShortlist(!shortlist)}>★ {cards.filter((c) => c.shortlist).length}</button>
         </span>
       </div>
 
       <div className="grid items-start gap-3 lg:grid-cols-[15.5rem_minmax(0,1fr)_20rem]">
-        <Needs needs={needs} mode={mode} role={role} counts={Object.fromEntries(spots.map((r) => [r.key, cards.filter((c) => c.ratings.some((x) => x.key === r.key)).length]))} onRole={(k) => { setRole(k); setLimit(PAGE); }} />
+        <Needs needs={needs} mode={mode} role={role} counts={Object.fromEntries(spots.map((r) => [r.key, cards.filter((c) => c.ratings.some((x) => x.key === r.key)).length]))} onRole={filter} />
         <div className="flex min-w-0 flex-col gap-2">
-          {roleSpot && view !== "positie" && <RoleHead spot={roleSpot} needs={needs} />}
-          {fits.length === 0 && view !== "positie" && <p className="text-sm text-[var(--text-secondary)]">{!cards.length ? "Nog niemand gescout. Maak in FM een screenshot van een spelersprofiel en plak hem hierboven." : `Geen gescoute spelers ${role ? "voor deze positie" : "met deze filters"}.`}</p>}
+          {roleSpot && <RoleHead spot={roleSpot} needs={needs} />}
+          {fits.length === 0 && <p className="text-sm text-[var(--text-secondary)]">{!cards.length ? "Nog niemand gescout. Maak in FM een screenshot van een spelersprofiel en plak hem hierboven." : `Geen gescoute spelers ${role ? "voor deze positie" : "met deze filters"}.`}</p>}
           {view === "lijst" && fits.length > 0 && (
             <section className="card overflow-x-auto px-3 py-1.5">
               <table className="dt table-fixed" style={{ minWidth: "34rem" }}>
                 <colgroup>
-                  <col style={{ width: "1.8rem" }} /><col style={{ width: "2rem" }} /><col />{["2.8rem", "5.4rem", "5.8rem", "5.8rem"].map((width, i) => <col key={i} style={{ width }} />)}
+                  <col style={{ width: "1.8rem" }} /><col style={{ width: "2rem" }} /><col />{["2.8rem", "6.4rem", "5.8rem", "5.8rem"].map((width, i) => <col key={i} style={{ width }} />)}
                 </colgroup>
                 <thead>
                   <tr>
                     <th className="!px-1 text-center"><input type="checkbox" className="align-middle accent-[var(--accent-fill)]" aria-label="Alles selecteren" title="Alles in beeld selecteren" checked={every} onChange={() => setSelection(every ? null : { scope, map: new Map(shown.map((p) => [pairKey(p), p])) })} /></th>
-                    <th><span className="sr-only">Shortlist</span></th><th>Speler</th><th className="num"><button type="button" aria-pressed={young} title="Jongste eerst" className={head(young)} onClick={() => setYoung(!young)}>Lft{young && " ▾"}</button></th><th>Rol</th>
+                    <th><span className="sr-only">Shortlist</span></th><th>Speler</th><th className="num"><button type="button" aria-pressed={young} title="Jongste eerst" className={head(young)} onClick={() => setYoung(!young)}>Lft{young && " ▾"}</button></th><th title="Alle posities die hij in jouw tactiek kan spelen. De score hoort bij de vette.">Positie</th>
                     <th className="num"><button type="button" title="Score nu, en het verschil met jouw speler" className={head(!young && mode === "nu")} onClick={() => { setMode("nu"); setYoung(false); }}>Nu{!young && mode === "nu" && " ▾"}</button></th>
                     <th className="num"><button type="button" title="Score over 3 jaar, en het verschil met wie daar dan staat" className={head(!young && mode === "later")} onClick={() => { setMode("later"); setYoung(false); }}>Over 3 jaar{!young && mode === "later" && " ▾"}</button></th>
                   </tr>
@@ -242,7 +250,6 @@ export function Cards({ keys, cards: saved, roles: spots, needs, initialRole, fo
             </section>
           )}
           {view === "lijst" && fits.length > limit && <button type="button" className={`${button} self-start`} onClick={() => setLimit(limit + PAGE)}>Meer tonen ({fits.length - limit})</button>}
-          {view === "positie" && <Board mode={mode} roles={roleSpot ? [roleSpot] : spots} cards={cards.filter((c) => !shortlist || c.shortlist)} selected={current ? { id: current.c.id, role: currentRole } : null} onPick={pick} onMore={setRole} all={!!role} chosen={chosen} onTick={tick} />}
           {view === "kaart" && fits.length > 0 && <GainMap fits={fits as Fit[]} selected={current?.c.id ?? null} onPick={pick} />}
         </div>
         {current && (
@@ -297,7 +304,7 @@ function Row({ c, r, isNew, on, open, strict, ticked, onTick, onOpen, onPick }: 
       <td className="num text-[var(--text-secondary)]">{c.age ?? "–"}</td>
       <td className="!px-1 text-xs">
         <button type="button" aria-expanded={open} title={`Alle rollen van ${c.name}`} className="flex w-full items-center gap-1 rounded-md px-1 py-0.5 text-left text-[var(--text-secondary)] hover:bg-[var(--tint)] hover:text-[var(--accent)]" onClick={(e) => { e.stopPropagation(); onOpen(); }}>
-          <span className="truncate">{r.label}</span><Chevron open={open} />
+          <span className="truncate" title={c.ratings.map((x) => x.label).join(", ")}><strong className="font-semibold text-[var(--text-primary)]">{r.label}</strong>{c.ratings.filter((x) => x.key !== r.key).map((x) => `, ${x.label}`)}</span><Chevron open={open} />
         </button>
       </td>
       <td className="num"><Score value={r.now} pct={r.pct} /><Gain r={r} mode="nu" /></td>

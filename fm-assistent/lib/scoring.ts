@@ -286,10 +286,10 @@ export function codesFitSlot(codes: string[], slot: Slot): "ja" | "nee" | "onbek
   return "ja";
 }
 
-/** Posities van een gescoute speler. De tekst uit FM gaat voor: de AI verzint bij het omzetten soms een kant. Is de tekst afgekapt, dan tellen beide. */
-export function scoutCodes(text: string | null | undefined, read: string[]): string[] {
+/** Posities van een gescoute speler. De tekst uit FM gaat voor: de AI verzint bij het omzetten soms een kant. Is de tekst afgekapt ("DM, ..."), dan tellen beide, plus zijn natuurlijke posities uit de save. */
+export function scoutCodes(text: string | null | undefined, read: string[], natural: string[] = []): string[] {
   const own = codesFromText(text);
-  return !own.length || /…|\.\.\./.test(text ?? "") ? [...new Set([...read, ...own])] : own;
+  return !own.length || /…|\.\.\./.test(text ?? "") ? [...new Set([...read, ...own, ...natural.map((c) => (c === "STC" ? "ST" : c))])] : own;
 }
 
 /** Waarschuwing als een speler op een wingslot de middenveldkant mist. */

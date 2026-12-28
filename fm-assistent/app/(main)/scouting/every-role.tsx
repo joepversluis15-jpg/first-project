@@ -1,5 +1,6 @@
 import type { PhaseScore } from "@/lib/scouted";
 import { nl, signed } from "@/lib/format";
+import { posName } from "@/lib/tactic";
 import { Score } from "../ui";
 import { last, type CardData } from "./types";
 
@@ -10,7 +11,7 @@ export function EveryRole({ c, wide }: { c: CardData; wide?: boolean }) {
   const phase = (p: PhaseScore) => (
     <td>
       <span className="flex items-baseline gap-1.5">
-        <span className={`shrink-0 text-xs ${p.natural ? "font-semibold" : "text-[var(--text-muted)]"}`}>{p.codes}{p.natural && <span className="text-[var(--accent)]" title="Staat bij zijn posities in het rapport"> ●</span>}</span>
+        <span className={`shrink-0 text-xs ${p.natural ? "font-semibold" : "text-[var(--text-muted)]"}`}>{p.codes.split("/").map(posName).join("/")}{p.natural && <span className="text-[var(--accent)]" title="Staat bij zijn posities in het rapport"> ●</span>}</span>
         {wide && <span className="truncate text-xs text-[var(--text-muted)]" title={p.role ?? undefined}>{p.role}</span>}
         <span className="tabular ml-auto"><Score value={p.score} pct={p.pct} /></span>
       </span>

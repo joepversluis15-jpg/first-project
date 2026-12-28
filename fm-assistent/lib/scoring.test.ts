@@ -117,6 +117,9 @@ test("FM text beats what the AI made of it, unless the text is cut off", async (
   assert.deepEqual(scoutCodes("WB (RL), M (L)", ["WBR", "WBL", "ML", "MR"]), ["WBR", "WBL", "ML"]);
   assert.deepEqual(scoutCodes("D (C), DM, M...", ["DC", "DM", "MC"]), ["DC", "DM", "MC"]);
   assert.deepEqual(scoutCodes(null, ["GK"]), ["GK"]);
+  assert.deepEqual(scoutCodes("DM, ...", ["DM"], ["DM", "MC"]), ["DM", "MC"]); // smalle kolom in FM: de save weet de rest
+  assert.deepEqual(scoutCodes(null, [], ["STC"]), ["ST"]);
+  assert.deepEqual(scoutCodes("DM", ["DM"], ["DM", "MC"]), ["DM"]); // volledige tekst gaat voor
 });
 
 test("natural positions from a scout report fit formation slots", async () => {

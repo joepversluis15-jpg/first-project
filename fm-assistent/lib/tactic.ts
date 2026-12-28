@@ -152,6 +152,21 @@ export function distinctRoles(list: Plek[]): RoleKey[] {
   return out;
 }
 
+// Zoals je ze zelf noemt, en op volgorde van achter naar voren. Een wingplek telt als back.
+const POS_NAME: Record<string, string> = {
+  GK: "GK", DC: "CB", DL: "LB", WBL: "LWB", MWBL: "LWB", DR: "RB", WBR: "RWB", MWBR: "RWB", DM: "DM", DMCB: "DM", MC: "CM",
+  ML: "LM", MR: "RM", AMC: "AM", AML: "LW", AMR: "RW", ST: "ST", STC: "ST",
+};
+export const posName = (code: string) => POS_NAME[code] ?? code;
+
+/** Naam per rol als gewone positie ("CM"), van achter naar voren. Staan er twee rollen op dezelfde positie, dan met rolcode: "CB OCB". */
+export function positionNames(roles: Pick<RoleKey, "key" | "plekken">[]): Map<string, string> {
+  const at = (r: (typeof roles)[number]) => Object.keys(POS_NAME).indexOf(r.plekken[0].slot);
+  const name = (r: (typeof roles)[number]) => posName(r.plekken[0].slot);
+  return new Map([...roles].sort((a, b) => at(a) - at(b))
+    .map((r) => [r.key, roles.some((q) => q !== r && name(q) === name(r)) ? `${name(r)} ${r.plekken[0].code}` : name(r)]));
+}
+
 export type Phase = { code: string; role: string | null; group: Group };
 /** De twee posities van een plek. De roltest ging over rollen met bal, dus zonder bal telt alleen de positie. */
 export function phasesOf(p: Pick<Plek, "ip" | "oop" | "role">): [Phase, Phase] {

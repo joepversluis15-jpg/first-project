@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeTactic, distinctRoles, phasesOf, plekken, type RawSlot, type RawTactic, phaseGap } from "./tactic.ts";
+import { activeTactic, distinctRoles, phasesOf, plekken, positionNames, type RawSlot, type RawTactic, phaseGap } from "./tactic.ts";
 
 const s = (n: number, ip: string, ip_side: string, ip_role: string | null, oop = ip, oop_side = ip_side): RawSlot =>
   ({ n, ip, ip_side, ip_role, oop, oop_side, oop_role: null });
@@ -95,4 +95,9 @@ test("a spot is judged on its position in each phase", () => {
   assert.deepEqual(of("DM", "DC", "Defensive Midfielder"), [["DM", "DM", "Defensive Midfielder"], ["DC", "CB", null]]);
   assert.deepEqual(of("ML", "WBL", "Winger"), [["ML", "W", "Winger"], ["WBL", "FB", null]]);
   assert.deepEqual(of("ST", "AMC", "Centre Forward"), [["ST", "ST", "Centre Forward"], ["AMC", "AMC", null]]);
+});
+
+test("rollen krijgen de naam van hun positie, van achter naar voren", () => {
+  assert.deepEqual([...positionNames(distinctRoles(plekken(trsh))).values()], ["GK", "CB OCB", "CB BCB", "LWB", "RWB", "DM", "CM", "ST CFD", "ST CHF"]);
+  assert.deepEqual([...positionNames(distinctRoles(plekken(back4))).values()], ["GK", "CB", "LB", "RB"]);
 });

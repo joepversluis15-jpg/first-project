@@ -65,7 +65,7 @@ npm test        # rekenregels
   drie jaar. Klik op een plek voor de ranglijst en de reden. Daaronder je beste bank en speeltijd (`lib/bench.ts`) en aandachtspunten (`lib/signals.ts`).
 - **Selectie**: elke speler met zijn score per rol, zijn maximum (PA) als schuiflijn en of hij nog groeit of vastzit. Filter op rol, sorteer, klap uit.
 - **Scouting**: wie je eerst moet vervangen (`lib/replace.ts`), en welke gescoute speler nu en over 3 jaar het beste is
-  voor je elf. Plak een screenshot, controleer wat er gelezen is, sla op. Oordeel tegenover je eigen
+  voor je elf. Filter de lijst op positie. Plak een screenshot, controleer wat er gelezen is, sla op. Oordeel tegenover je eigen
   basisspeler (`lib/verdict.ts`), shortlist en notities.
 - **Transferplan** (`/plan`): wie weg, wie erbij, en wat dat doet met je elf en je salarisruimte (`lib/plan.ts`).
 - **Competitie**: alle clubs in jouw tactiek, op sterkte.
