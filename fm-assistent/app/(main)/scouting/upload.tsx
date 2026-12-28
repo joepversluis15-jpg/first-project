@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Swap, button } from "../ui";
 import { starRows, type StarRow } from "@/lib/stars";
+import { readTable, type Table } from "@/lib/table";
 import { Stars } from "./dossier";
 import { findPlayer, readScreenshot, saveReviewed, type Review, type Saved } from "./actions";
 
@@ -10,21 +11,84 @@ type Item = { id: number; state: "bezig" | "controle" | "fout"; message?: string
 export type Key = { key: string; label: string };
 
 /**
- * Telt de sterren op het originele beeld en verkleint het daarna tot max. 2000 px breed als JPEG, zodat het snel en
- * binnen de limiet gaat. Die volgorde moet zo: na verkleinen zijn halve sterren niet meer te zien.
+ * Telt de sterren en leest de attributen van een lijst op het originele beeld. Verkleint een profiel daarna tot max. 2000 px
+ * breed als JPEG en knipt een lijst in stukken, zodat het snel en
+ * binnen de limiet gaat. Die volgorde moet zo: na verkleinen zijn halve sterren en kleine cijfers niet meer te zien.
  */
-async function prepare(file: Blob): Promise<{ image: Blob; stars: StarRow[] }> {
+async function prepare(file: Blob): Promise<{ images: Blob[]; stars: StarRow[]; table: Table | null; heads: Blob | null }> {
   const bmp = await createImageBitmap(file);
   const full = new OffscreenCanvas(bmp.width, bmp.height).getContext("2d", { willReadFrequently: true })!;
   full.drawImage(bmp, 0, 0);
-  const stars = starRows(full.getImageData(0, 0, bmp.width, bmp.height));
+  const pixels = full.getImageData(0, 0, bmp.width, bmp.height);
+  const stars = starRows(pixels);
+  const table = readTable(pixels);
+  if (table) return { images: await listParts(bmp, table), stars, table, heads: await headings(bmp, table) };
   const scale = Math.min(1, 2000 / bmp.width);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bmp.width * scale);
   canvas.height = Math.round(bmp.height * scale);
   canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  const image = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/jpeg", 0.9));
-  return { image, stars };
+  return { images: [await jpeg(canvas)], stars, table, heads: null };
+}
+
+const jpeg = (canvas: HTMLCanvasElement) =>
+  new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Dit screenshot is niet te lezen."))), "image/jpeg", 0.9));
+
+/** Waar de kopregel staat, in pixels: de strook boven de eerste rij. */
+function headerArea(bmp: ImageBitmap, rows: Table["rows"]) {
+  const first = rows[0].y * bmp.height, gap = rows.length > 1 ? (rows[1].y - rows[0].y) * bmp.height : 28;
+  const top = Math.max(0, Math.round(first - gap * 1.7));
+  return { top, h: Math.max(4, Math.round(first - gap * 0.4) - top), gap };
+}
+
+/**
+ * Elke kolomkop apart uitgeknipt, genummerd onder elkaar. Naast elkaar sloeg de AI er soms één over, en dan stond elk
+ * attribuut daarna één kolom verkeerd. FM lijnt een kop links uit, net voor het getal eronder.
+ */
+async function headings(bmp: ImageBitmap, { columns, rows }: Table): Promise<Blob> {
+  const { top, h, gap } = headerArea(bmp, rows), line = Math.round(h * 2.5);
+  const starts = columns.map((x) => Math.round(x * bmp.width - gap * 0.58));
+  const steps = starts.slice(1).map((x, i) => x - starts[i]).sort((a, b) => a - b), usual = steps[Math.floor(steps.length / 2)]; // voor de laatste kolom
+  const canvas = document.createElement("canvas");
+  canvas.width = 460;
+  canvas.height = line * columns.length;
+  const g = canvas.getContext("2d")!;
+  g.textBaseline = "middle";
+  g.font = "bold 28px sans-serif";
+  starts.forEach((x, i) => {
+    const w = Math.min(130, starts[i + 1] ? starts[i + 1] - x : usual);
+    g.fillStyle = "#ff0";
+    g.fillText(`${i + 1}:`, 10, (i + 0.5) * line);
+    g.drawImage(bmp, x, top, w, h, 80, i * line, w * 2.5, line);
+  });
+  return jpeg(canvas);
+}
+
+/**
+ * Een lijst in stukken van hooguit 15 rijen, elk met de kopregel erboven en aan beide kanten het rijnummer. Zonder die
+ * nummers schoof de AI clubs en bedragen op zodra er ergens een leeg vak was. Meer stukken
+ * kan niet: het gratis tegoed laat maar 5 vragen per minuut toe.
+ */
+async function listParts(bmp: ImageBitmap, { rows }: Table): Promise<Blob[]> {
+  const { top, h, gap } = headerArea(bmp, rows);
+  const n = Math.ceil(rows.length / 15), size = Math.ceil(rows.length / n), side = 60;
+  const scale = Math.min(2, 3600 / bmp.width); // uitvergroot: anders leest de AI kleine letters verkeerd
+  return Promise.all(Array.from({ length: n }, (_, k) => {
+    const mine = rows.slice(k * size, (k + 1) * size);
+    const from = mine[0].y * bmp.height - gap / 2, height = mine[mine.length - 1].y * bmp.height + gap / 2 - from;
+    const canvas = document.createElement("canvas"), body = h * scale;
+    canvas.width = Math.round(bmp.width * scale) + 2 * side;
+    canvas.height = Math.round(body + height * scale);
+    const g = canvas.getContext("2d")!;
+    g.drawImage(bmp, 0, top, bmp.width, h, side, 0, bmp.width * scale, h * scale);
+    g.drawImage(bmp, 0, from, bmp.width, height, side, body, bmp.width * scale, height * scale);
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = "bold 30px sans-serif";
+    g.fillStyle = "#ff0";
+    mine.forEach((r, i) => [side / 2, canvas.width - side / 2].forEach((x) => g.fillText(String(k * size + i + 1), x, body + (r.y * bmp.height - from) * scale)));
+    return jpeg(canvas);
+  }));
 }
 
 export function Upload({ keys, onSaved }: { keys: Key[]; onSaved: (saved: Saved[]) => void }) {
@@ -43,9 +107,13 @@ export function Upload({ keys, onSaved }: { keys: Key[]; onSaved: (saved: Saved[
       queue.current = queue.current.then(async () => {
         try {
           const fd = new FormData();
-          const { image, stars } = await prepare(f);
-          fd.set("image", image, "screenshot.jpg");
+          const { images, stars, table, heads } = await prepare(f);
+          for (const image of images) fd.append("image", image, "screenshot.jpg");
           fd.set("stars", JSON.stringify(stars));
+          if (table && heads) {
+            fd.set("table", JSON.stringify(table));
+            fd.set("heads", heads, "koppen.jpg");
+          }
           const r = await readScreenshot(fd);
           if (!r.ok) patch(id, { state: "fout", message: r.message });
           else if (!r.players.length) patch(id, { state: "fout", message: "Geen speler gevonden op dit screenshot." });
@@ -92,7 +160,7 @@ export function Upload({ keys, onSaved }: { keys: Key[]; onSaved: (saved: Saved[
           <div key={it.id} className="flex items-center gap-3 card px-3 py-2 text-sm">
             {/* eslint-disable-next-line @next/next/no-img-element -- lokale voorvertoning, geen bestand op de server */}
             <img src={it.preview} alt="" className="h-9 w-16 rounded object-cover" />
-            {it.state === "bezig" ? <span role="status">Screenshot wordt uitgelezen…</span> : (
+            {it.state === "bezig" ? <span role="status">Screenshot wordt uitgelezen… Bij veel spelers tegelijk kan dit een minuut duren.</span> : (
               <><span className="text-[var(--critical)]">{it.message}</span><button type="button" className={`${button} ml-auto`} onClick={() => remove(it)}>Sluiten</button></>
             )}
           </div>

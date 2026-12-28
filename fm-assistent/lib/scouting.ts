@@ -7,6 +7,7 @@ import { fold, namesClose } from "./names";
 import { ATTR_KEYS } from "./attributes";
 import { cleanMoney } from "./verdict";
 import { assignRows, estimate, type StarRow } from "./stars";
+import { assignTable, headingKey, type Table } from "./table";
 
 // Model via de Vercel AI Gateway (AI_GATEWAY_API_KEY lokaal, OIDC op Vercel). Gemini 2.5 Flash valt
 // onder het gratis maandtegoed (getest op 7 dec 2026), leest screenshots goed en kost ~0,1 cent per stuk.
@@ -41,9 +42,21 @@ const scoutedSchema = z.object({
   potential_first: z.boolean().describe("true alleen als de kolom of het kopje met potentiële sterren ('Potential') links van de huidige ('Ability', 'Current Ability') staat"),
   players: z.array(playerSchema.extend({ name_y: z.number().nullable().describe("Verticale positie van het midden van de naam in de afbeelding, 0 (boven) tot 1000 (onder)") })),
 });
+// Bij een lijst komen ook de attributen uit de pixels (lib/table.ts); het model leest alleen de namen en, in een aparte vraag,
+// de kolomkoppen. Niet samenvoegen: dan verzint het namen of slaat het een kolom over.
+const listSchema = z.object({
+  potential_first: scoutedSchema.shape.potential_first,
+  players: z.array(z.object({ row: z.number().int().describe("Het gele rijnummer links en rechts van de rij") }).extend(playerSchema.omit({ attributes: true, notes: true, knowledge: true }).shape)),
+});
+const headsSchema = z.object({ lines: z.array(z.object({ number: z.number().int(), text: z.string() })) });
 const starValue = z.number().min(0).max(5).nullable();
 const range = z.object({ min: z.number(), max: z.number() });
 export const starRowsSchema = z.array(z.object({ y: z.number().min(0).max(1), strips: z.array(range).max(20) })).max(200);
+const cell = z.object({ min: z.number().int().min(1).max(20), max: z.number().int().min(1).max(20) }).nullable();
+export const tableSchema = z.object({
+  columns: z.array(z.number().min(0).max(1)).max(60),
+  rows: z.array(z.object({ y: z.number().min(0).max(1), values: z.array(cell).max(60) })).max(100),
+}).nullable();
 /** Wat de browser na jouw controle terugstuurt: dezelfde velden, plus de gekoppelde speler. */
 export const reviewSchema = z.array(playerSchema.extend({
   ca_stars: starValue,
@@ -67,9 +80,46 @@ Lees elke speler die in beeld staat uit. Neem alleen over wat zichtbaar is; verz
 - Posities: zet de natuurlijke posities om naar de codes. "D (C)" -> DC, "D (RL)" -> DR en DL, "WB (L)" -> WBL, "M (C)" -> MC, "AM (RL)" -> AMR en AML, "M/AM (C)" -> MC en AMC, "ST (C)" -> ST.
 Staat er geen speler in beeld, geef dan een lege lijst.`;
 
+const LIST_PROMPT = `Dit is een screenshot van een lijst met spelers uit Football Manager 27.
+Typ elke rij over, van boven naar beneden. Sla geen rij over. Neem alleen over wat zichtbaar is; verzin niets en vul niets aan uit eigen kennis van spelers.
+- Namen en clubs letterlijk overnemen, inclusief accenten en speciale tekens (é, í, ñ, ç, ø …).
+- Elke rij heeft links en rechts hetzelfde gele nummer. Alles van één speler staat op één hoogte, tussen die twee nummers.
+- Een speler zonder club heeft een streepje: geef dan null, en neem nooit de club of het bedrag van de rij eronder. Een bedrag als "£0" typ je gewoon over.
+- "Transfer Value" is value_text; asking_text alleen als er een kolom "Asking Price" is.
+- Een kolom die niet in beeld is (bijvoorbeeld nationaliteit of contract), geef je null.
+- Sla de sterren en de getallen van de attributen over.
+- Posities: zet de natuurlijke posities om naar de codes. "D (C)" -> DC, "D (RL)" -> DR en DL, "WB (L)" -> WBL, "M (C)" -> MC, "AM (RL)" -> AMR en AML, "M/AM (C)" -> MC en AMC, "ST (C)" -> ST.`;
+
+const HEADS_PROMPT = "Afgekapte Engelse kolomkoppen uit Football Manager, één per genummerde regel. Typ elke regel over, letterlijk en in deze volgorde, ook als het woord is afgekapt (\"Compo...\"). Sla geen regel over; staat er niets leesbaars, geef dan een lege tekst.";
+
 export class LimitError extends Error {}
 
-export async function extractScreenshot(image: Uint8Array, mediaType: string, starRows: StarRow[]): Promise<ExtractedPlayer[]> {
+// Het gratis tegoed laat 5 vragen per minuut toe. Wacht op je beurt in plaats van een fout te geven.
+let asked: number[] = [];
+async function turn() {
+  for (;;) {
+    const now = Date.now();
+    asked = asked.filter((t) => now - t < 61_000);
+    if (asked.length < 5) return void asked.push(now);
+    await new Promise((r) => setTimeout(r, asked[0] + 61_000 - now));
+  }
+}
+/** Stelt de vraag; zit de minuut toch vol (bv. door een ander venster), dan wacht hij zo lang als de gateway vraagt. */
+async function patiently<T>(ask: () => Promise<T>): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    await turn();
+    try {
+      return await ask();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (tries >= 4 || !/rate limit/i.test(msg)) throw e;
+      const wait = Math.min(90, Number(msg.match(/retry after (\d+)/i)?.[1] ?? 60) + 2);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+    }
+  }
+}
+
+export async function extractScreenshot(images: Uint8Array[], mediaType: string, starRows: StarRow[], list?: { table: Table; heads: Uint8Array } | null): Promise<ExtractedPlayer[]> {
   const db = supabaseAdmin();
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const { count } = await db.from("fm_ai_calls").select("id", { count: "exact", head: true }).gte("created_at", since);
@@ -78,24 +128,51 @@ export async function extractScreenshot(image: Uint8Array, mediaType: string, st
   }
 
   try {
-    const { output, usage } = await generateText({
+    const settings = {
       model: MODEL,
-      output: Output.object({ schema: scoutedSchema }),
-      // Een lijst van 13 spelers is ~4.000 tokens JSON. Gemini "dacht" eerst 6.000+ tokens na en liep
+      // Een profiel of lijst is duizenden tokens JSON. Gemini "dacht" eerst 6.000+ tokens na en liep
       // dan tegen de grens, waardoor het antwoord halverwege stopte. Overtypen vraagt geen nadenken.
       maxOutputTokens: 32000,
+      temperature: 0,
+      maxRetries: 0, // elke poging telt mee voor de limiet per minuut; patiently() wacht zelf
       providerOptions: { google: { thinkingConfig: { thinkingBudget: 0 } } },
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: PROMPT },
-            { type: "file", data: image, mediaType },
-          ],
-        },
-      ],
-    });
-    await db.from("fm_ai_calls").insert({ model: MODEL, ok: true, input_tokens: usage.inputTokens, output_tokens: usage.outputTokens });
+    };
+    const log = (usage: { inputTokens?: number; outputTokens?: number }) =>
+      db.from("fm_ai_calls").insert({ model: MODEL, ok: true, input_tokens: usage.inputTokens, output_tokens: usage.outputTokens });
+    let output: z.infer<typeof scoutedSchema>;
+    if (list) {
+      const { table } = list;
+      // Een lange lijst komt in stukken (zie upload.tsx); de rijnummers lopen door.
+      const [{ lines }, ...parts] = await Promise.all([
+        patiently(() => generateText({
+          ...settings, output: Output.object({ schema: headsSchema }),
+          messages: [{ role: "user", content: [{ type: "text", text: HEADS_PROMPT }, { type: "file", data: list.heads, mediaType: "image/jpeg" }] }],
+        })).then(async (r) => { await log(r.usage); return r.output; }),
+        ...images.map(async (image) => {
+          const r = await patiently(() => generateText({
+            ...settings, output: Output.object({ schema: listSchema }),
+            messages: [{ role: "user", content: [{ type: "text", text: LIST_PROMPT }, { type: "file", data: image, mediaType }] }],
+          }));
+          await log(r.usage);
+          return r.output;
+        }),
+      ]);
+      // Precies één kop per kolom, anders is niet zeker welke kop waar hoort.
+      if (lines.length !== table.columns.length || lines.some((l, i) => l.number !== i + 1)) throw new Error("De kolomkoppen zijn niet goed gelezen. Probeer het screenshot nog een keer.");
+      const columns = lines.map((l) => ({ number: l.number, key: headingKey(l.text, ATTR_KEYS) }));
+      const potential_first = parts.filter((p) => p.potential_first).length > parts.length / 2;
+      const players = parts.flatMap((p) => p.players).sort((a, b) => a.row - b.row)
+        .map(({ row, ...p }) => ({ ...p, name_y: table.rows[row - 1] ? table.rows[row - 1].y * 1000 : null }));
+      const attributes = assignTable(table, players.map((p) => (p.name_y == null ? null : p.name_y / 1000)), columns);
+      output = { potential_first, players: players.map((p, i) => ({ ...p, knowledge: null, notes: null, attributes: attributes[i] })) };
+    } else {
+      const r = await patiently(() => generateText({
+        ...settings, output: Output.object({ schema: scoutedSchema }),
+        messages: [{ role: "user", content: [{ type: "text", text: PROMPT }, { type: "file", data: images[0], mediaType }] }],
+      }));
+      await log(r.usage);
+      output = r.output;
+    }
     const rows = assignRows(output.players.map((p) => (p.name_y == null ? null : p.name_y / 1000)), starRows);
     return output.players.map((p, i) => {
       const [left, right] = rows[i]?.strips ?? [];
@@ -120,6 +197,13 @@ export type Candidate = { uid: number; name: string; club_name: string | null; a
 export function cleanGrade(g: string | null): string | null {
   const t = g?.trim().toUpperCase().replace("−", "-") ?? "";
   return /^[A-E][+-]?$/.test(t) ? t : null;
+}
+
+/** Het uitlezen kan een minuut duren. Is er intussen gesynct, dan bestaan de spelers van de vorige sync niet meer: pak de nieuwste. */
+export async function latestSync(save: Save): Promise<Save> {
+  const { data, error } = await supabaseAdmin().from("fm_saves").select("current_sync_id").eq("id", save.id).single();
+  if (error) throw new Error(error.message);
+  return { ...save, current_sync_id: data.current_sync_id };
 }
 
 export async function candidateByUid(save: Save, uid: number): Promise<Candidate | null> {

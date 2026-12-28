@@ -5,7 +5,7 @@ import { requireOwner } from "@/lib/auth";
 import { activeSave } from "@/lib/fm";
 import { SLOT_GROUP } from "@/lib/scoring";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { candidateByUid, extractScreenshot, matchPlayer, reviewSchema, saveScouted, starRowsSchema, type Candidate, type ExtractedPlayer } from "@/lib/scouting";
+import { candidateByUid, extractScreenshot, latestSync, matchPlayer, reviewSchema, saveScouted, starRowsSchema, tableSchema, type Candidate, type ExtractedPlayer } from "@/lib/scouting";
 
 export type Review = ExtractedPlayer & { match: Candidate | null };
 export type ReadResult = { ok: true; players: Review[] } | { ok: false; message: string };
@@ -17,13 +17,20 @@ export async function readScreenshot(formData: FormData): Promise<ReadResult> {
   await requireOwner();
   const save = await activeSave();
   if (!save) return { ok: false, message: "Geen save gevonden." };
-  const file = formData.get("image");
-  if (!(file instanceof File) || !TYPES.has(file.type)) return { ok: false, message: "Alleen PNG, JPEG of WebP." };
-  if (file.size > 4 * 1024 * 1024) return { ok: false, message: "Afbeelding is groter dan 4 MB." };
+  // Eén afbeelding, of een lange lijst in stukken.
+  const files = formData.getAll("image").filter((f) => f instanceof File);
+  if (!files.length || files.length > 9 || files.some((f) => !TYPES.has(f.type) || f.type !== files[0].type)) return { ok: false, message: "Alleen PNG, JPEG of WebP." };
+  if (files.reduce((s, f) => s + f.size, 0) > 4 * 1024 * 1024) return { ok: false, message: "Afbeelding is groter dan 4 MB." };
   try {
     const rows = starRowsSchema.parse(JSON.parse(String(formData.get("stars") ?? "[]")));
-    const extracted = await extractScreenshot(new Uint8Array(await file.arrayBuffer()), file.type, rows);
-    return { ok: true, players: await Promise.all(extracted.map(async (p) => ({ ...p, match: await matchPlayer(save, p) }))) };
+    const table = tableSchema.parse(JSON.parse(String(formData.get("table") ?? "null")));
+    const heads = formData.get("heads");
+    if (table && (!(heads instanceof File) || heads.type !== "image/jpeg" || heads.size > 1024 * 1024)) return { ok: false, message: "De kopregel van de lijst ontbreekt." };
+    const list = table && heads instanceof File ? { table, heads: new Uint8Array(await heads.arrayBuffer()) } : null;
+    const extracted = await extractScreenshot(await Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer()))), files[0].type, rows, list);
+    if (table && extracted.length && extracted.every((p) => !p.attributes.length)) return { ok: false, message: "De kolomkoppen van deze lijst zijn niet te lezen. Maak de screenshot opnieuw, met de kopregel erop." };
+    const now = await latestSync(save);
+    return { ok: true, players: await Promise.all(extracted.map(async (p) => ({ ...p, match: await matchPlayer(now, p) }))) };
   } catch (e) {
     console.error("readScreenshot", e);
     return { ok: false, message: e instanceof Error ? e.message : "Uitlezen mislukt." };

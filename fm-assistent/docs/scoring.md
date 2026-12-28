@@ -66,6 +66,9 @@ Bij een huurling telt de status niet, want die is van zijn eigen club.
 - **Over 3 jaar (gescoute spelers):** met de echte CA en PA uit je save, zonder groeiplafond. De app rekent er alleen mee en
   toont ze nergens (keuze van Joep, 28 december 2026). Staat hij niet in je save, dan tellen de sterren. Zonder beide: "?".
 - **Sterren uit een screenshot:** geteld uit de pixels (`lib/stars.ts`), niet door het AI-model. Witte sterren tellen half.
+- **Attributen uit een lijst:** ook uit de pixels gelezen (`lib/table.ts`), op de vorm van elk cijfer (`lib/glyphs.ts`). Het AI-model
+  leest alleen namen, clubs, posities, bedragen en kolomkoppen. Een cijfer dat niet zeker is blijft leeg. Een spelersprofiel
+  leest het model wel in zijn geheel.
 - **Totaal:** nu en later samen. Focus Nu telt later niet mee, Balans voor 35%, Toekomst voor 65%. Bij een
   huurling telt alleen nu.
 
