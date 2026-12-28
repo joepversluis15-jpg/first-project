@@ -49,7 +49,7 @@ export function benchModel<P extends Sub>(xi: XiSlot<P>[], spots: Spot[], pool: 
     }
     return best;
   }));
-  const gain = at.map((mine) => field.map((i) => (mine[i] == null ? 0 : (mine[i]! - tired[i]) * w[i])));
+  const gain = at.map((mine) => field.map((i) => (mine[i] == null || !xi[i].player ? 0 : (mine[i]! - tired[i]) * w[i]))); // een lege plek kun je niet wisselen
 
   /** Beste vijf wissels: elke invaller hooguit één plek, elke plek hooguit één invaller. */
   const step = (dp: Float64Array, b: number) => {

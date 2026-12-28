@@ -54,3 +54,10 @@ test("speeltijd: achter op de afspraak, niet bij huurlingen, en een belofte telt
   const p = promisedTime([{ uid: 1, kind: "PLAYING_TIME", due: "2030-05-01" }, { uid: 2, kind: "25", due: null }, { uid: 3, kind: "PLAYING_TIME", due: "2030-01-01" }], "2030-03-28");
   assert.deepEqual([...p.keys()], [1]);
 });
+
+test("een lege plek in het elftal geeft geen wissel voor niemand", () => {
+  const holes = xi.map((x, i) => (i === 3 || i === 5 ? { ...x, player: null, score: null } : x)) as XiSlot<Man>[];
+  const { changes, places } = bestBench(holes, spots, [...pool, man(34, 16, pos[3])], () => 0);
+  assert.ok(places.length > 0 && changes.length > 0);
+  assert.ok(changes.every((c) => holes[c.index].player));
+});
