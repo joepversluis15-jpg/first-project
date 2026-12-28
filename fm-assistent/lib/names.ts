@@ -21,3 +21,7 @@ function isSubsequence(short: string, long: string): boolean {
   for (const ch of long) if (ch === short[k]) k++;
   return k === short.length;
 }
+
+/** Het model schrijft een letter soms als code ("Niccol&#242;"). */
+export const plainText = (s: string) =>
+  s.replace(/&#(x[0-9a-f]{1,5}|\d{1,6});/gi, (_, n: string) => String.fromCodePoint(/^x/i.test(n) ? parseInt(n.slice(1), 16) : Number(n))).replace(/&amp;/g, "&");

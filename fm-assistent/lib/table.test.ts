@@ -10,6 +10,7 @@ function draw(cells: { x: number; y: number; text: string }[], width = 900, heig
   for (const { x, y, text } of cells) {
     const shapes = [...text].map((c) => {
       if (c === "-") return { w: 5, on: (i: number, j: number) => i > 0 && i < 4 && (j === 7 || j === 8) ? 1 : 0 };
+      if (c === "~") return { w: 5, on: (i: number, j: number) => i > 0 && (j === 7 || j === 8) ? 1 : 0 }; // streepje dat het volgende cijfer raakt
       const p = GLYPHS.find(([k]) => k === c)![1][0], lo = Math.min(...p), hi = Math.max(...p);
       const used = Array.from({ length: GLYPH_W }, (_, i) => i).filter((i) => Array.from({ length: GLYPH_H }, (_, j) => (p[j * GLYPH_W + i] - lo) / (hi - lo)).some((v) => v > 0.3));
       const from = used[0], w = used[used.length - 1] - from + 1;
@@ -45,6 +46,16 @@ test("leest een bereik, en laat iets anders dan een getal leeg", () => {
   assert.deepEqual(t.rows[1].values[3], { min: 12, max: 15 });
   assert.equal(t.rows[2].values[5], null);
   assert.deepEqual(t.rows[2].values[6], { min: 13, max: 13 });
+});
+
+test("leest een bereik waarvan het streepje de 1 erna raakt", () => {
+  const rows = Array.from({ length: 4 }, () => XS.map(() => "14"));
+  rows[1][3] = "12~14";
+  rows[2][5] = "10~13";
+  const t = readTable(list(rows))!;
+  assert.deepEqual(t.rows[1].values[3], { min: 12, max: 14 });
+  assert.deepEqual(t.rows[2].values[5], { min: 10, max: 13 });
+  assert.deepEqual(t.rows[2].values[6], { min: 14, max: 14 });
 });
 
 test("een profiel of leeg beeld is geen lijst", () => {

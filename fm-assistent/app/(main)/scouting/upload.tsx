@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { posName } from "@/lib/tactic";
 import { Swap, button } from "../ui";
 import { starRows, type StarRow } from "@/lib/stars";
 import { readTable, type Table } from "@/lib/table";
@@ -180,16 +181,18 @@ function parseRange(text: string): { min: number; max: number } | null {
 }
 
 function ReviewPanel({ item, keys, onDone, onCancel }: { item: Item; keys: Key[]; onDone: (saved: Saved[]) => void; onCancel: () => void }) {
-  const [players, setPlayers] = useState(item.players);
+  // Elke rij houdt zijn eigen nummer, ook als je er een weghaalt. Met de plek in de lijst als sleutel bleven de ingevulde namen
+  // en attributen staan terwijl de spelers opschoven.
+  const [rows, setRows] = useState(() => item.players.map((p, id) => ({ id, p })));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const edit = (i: number, change: Partial<Review>) => setPlayers((xs) => xs.map((x, j) => (j === i ? { ...x, ...change } : x)));
+  const edit = (id: number, change: Partial<Review>) => setRows((xs) => xs.map((x) => (x.id === id ? { id, p: { ...x.p, ...change } } : x)));
 
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      const r = await saveReviewed(players.map(({ match, ...p }) => ({ ...p, match_uid: match?.uid ?? null })));
+      const r = await saveReviewed(rows.map(({ p: { match, ...p } }) => ({ ...p, match_uid: match?.uid ?? null })));
       if (r.ok) onDone(r.saved);
       else setError(r.message);
     } catch {
@@ -206,14 +209,14 @@ function ReviewPanel({ item, keys, onDone, onCancel }: { item: Item; keys: Key[]
         <a href={item.preview} target="_blank" rel="noreferrer" className="text-xs text-[var(--accent)] hover:underline">Screenshot bekijken</a>
         <span className="ml-auto flex gap-2">
           <button type="button" className={button} onClick={onCancel} disabled={busy}>Weggooien</button>
-          <button type="button" onClick={save} disabled={busy || !players.length} className="btn-primary">
-            {busy ? "Opslaan…" : players.length === 1 ? "Speler opslaan" : `${players.length} spelers opslaan`}
+          <button type="button" onClick={save} disabled={busy || !rows.length} className="btn-primary">
+            {busy ? "Opslaan…" : rows.length === 1 ? "Speler opslaan" : `${rows.length} spelers opslaan`}
           </button>
         </span>
       </div>
       {error && <p role="alert" className="mt-2 text-xs text-[var(--critical)]">{error}</p>}
       <ul className="mt-2 flex flex-col divide-y divide-[var(--border)]">
-        {players.map((p, i) => <ReviewRow key={i} p={p} keys={keys} single={players.length === 1} onChange={(c) => edit(i, c)} onRemove={() => setPlayers((xs) => xs.filter((_, j) => j !== i))} />)}
+        {rows.map(({ id, p }) => <ReviewRow key={id} p={p} keys={keys} single={rows.length === 1} onChange={(c) => edit(id, c)} onRemove={() => setRows((xs) => xs.filter((x) => x.id !== id))} />)}
       </ul>
     </section>
   );
@@ -257,7 +260,7 @@ function ReviewRow({ p, keys, single, onChange, onRemove }: { p: Review; keys: K
           }} />
         <span className="text-xs text-[var(--text-secondary)]">
           {p.match ? <>{p.match.name}, {p.match.club_name ?? "zonder club"}{p.match.age ? `, ${p.match.age} jaar` : ""}</> : p.club ?? "club onbekend"}
-          {p.positions.length > 0 && ` · ${p.positions.join(", ")}`}
+          {p.positions.length > 0 && ` · ${p.positions.map(posName).join(", ")}`}
         </span>
         <span className="ml-auto flex items-center gap-3 text-xs">
           <Stars label="Nu" value={p.ca_stars} onChange={(v) => onChange({ ca_stars: v })} />

@@ -3,7 +3,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { supabaseAdmin } from "./supabase/admin";
 import type { Save } from "./fm";
-import { fold, namesClose } from "./names";
+import { fold, namesClose, plainText } from "./names";
 import { ATTR_KEYS } from "./attributes";
 import { cleanMoney } from "./verdict";
 import { assignRows, estimate, type StarRow } from "./stars";
@@ -174,7 +174,8 @@ export async function extractScreenshot(images: Uint8Array[], mediaType: string,
       output = r.output;
     }
     const rows = assignRows(output.players.map((p) => (p.name_y == null ? null : p.name_y / 1000)), starRows);
-    return output.players.map((p, i) => {
+    return output.players.map((raw, i) => {
+      const p = { ...raw, name: plainText(raw.name), club: raw.club && plainText(raw.club) };
       const [left, right] = rows[i]?.strips ?? [];
       if (!left || !right) return { ...p, ca_stars: null, pa_stars: null, star_range: null };
       const [ca, pa] = output.potential_first ? [right, left] : [left, right];

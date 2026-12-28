@@ -72,10 +72,8 @@ export function tokens({ data, width, height }: Pixels, y0: number, y1: number):
     };
     cut(from, x - 1);
   }
-  const out: Token[] = [];
-  let last = -Infinity;
-  for (const part of parts) {
-    if (part.peak < 60) continue;
+  type Part = (typeof parts)[number];
+  const toGlyph = (part: Part): Glyph => {
     // Middelpunt en hoogte bepalen het raster: zo blijven een smalle 1 en een brede 4 verschillend.
     const step = h / GLYPH_H;
     const at = (x: number, y: number) => (x < part.x0 || x > part.x1 ? 0 : Math.max(0, light(x, y) - back[Math.max(0, Math.min(width - 1, x))]));
@@ -89,7 +87,26 @@ export function tokens({ data, width, height }: Pixels, y0: number, y1: number):
       return patch;
     };
     const c = (part.x0 + part.x1) / 2;
-    const glyph = { x0: part.x0, x1: part.x1, patch: patchAt(c), shifted: [patchAt(c - 0.5), patchAt(c + 0.5)] };
+    return { x0: part.x0, x1: part.x1, patch: patchAt(c), shifted: [patchAt(c - 0.5), patchAt(c + 0.5)] };
+  };
+  // Een streepje dat tegen de 1 erna aan staat ("12-14"): links ligt alles halverwege de hoogte, rechts blijft iets smals over.
+  // Alleen knippen als het geheel op geen enkel cijfer lijkt, want een 4 begint links ook halverwege.
+  const split = (part: Part): Part[] => {
+    const { x0, x1, peak } = part;
+    const middle = (x: number) => {
+      for (let y = y0; y <= y1; y++) if ((y - y0 < h * 0.4 || y - y0 > h * 0.85) && light(x, y) - back[x] > peak * 0.5) return false;
+      return true;
+    };
+    let c = x0 - 1;
+    while (c + 1 < x1 && middle(c + 1)) c++;
+    if (c - x0 + 1 < h * 0.2 || x1 - c > h * 0.65 || x1 - x0 + 1 <= h * 0.7) return [part];
+    const whole = toGlyph(part);
+    return classify(whole.patch, ...whole.shifted).score < 0.7 ? [{ x0, x1: c, peak }, { x0: c + 1, x1, peak }] : [part];
+  };
+  const out: Token[] = [];
+  let last = -Infinity;
+  for (const part of parts.filter((p) => p.peak >= 60).flatMap(split)) {
+    const glyph = toGlyph(part);
     if (part.x0 - last <= h * 0.55 && out.length) out[out.length - 1].glyphs.push(glyph);
     else out.push({ x: 0, glyphs: [glyph] });
     last = part.x1;
