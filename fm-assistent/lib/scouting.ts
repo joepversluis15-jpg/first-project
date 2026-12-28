@@ -303,6 +303,8 @@ export async function saveScouted(save: Save, p: ExtractedPlayer, match: Candida
   if (existing) {
     const merged: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(fields)) merged[k] = keep(v, existing[k]);
+    // Een nieuwe prijs vervangt de oude helemaal, anders blijft een oude vraagprijs voorgaan op de nieuwe waarde.
+    if (fields.value_text || fields.asking_text) Object.assign(merged, { value_text: fields.value_text, asking_text: fields.asking_text });
     const prevExtra = (existing.extra as { positions?: string[] } | null) ?? {};
     const allAttrs = { ...existing.attributes, ...attrs };
     const linked = uid ?? existing.player_uid;

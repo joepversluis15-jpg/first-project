@@ -12,7 +12,7 @@ import { GainMap } from "./map";
 import { Needs, RoleHead } from "./needs";
 import { Upload, type Key } from "./upload";
 import { deleteScouted, restoreScouted, setPlaces, updateScouted, type Saved } from "./actions";
-import { MODES, TONE, gain, gainColor, gainOrder, pairKey, type CardData, type CardRating, type Fit, type Need, type Pair, type PlanIds, type RoleSpot } from "./types";
+import { MODES, TONE, gain, gainColor, gainOrder, sortScore, pairKey, type CardData, type CardRating, type Fit, type Need, type Pair, type PlanIds, type RoleSpot } from "./types";
 
 type View = "lijst" | "kaart" | "positie";
 const VIEWS: [View, string][] = [["lijst", "Lijst"], ["kaart", "Kaart"], ["positie", "Per positie"]];
@@ -125,7 +125,7 @@ export function Cards({ keys, cards: saved, roles: spots, needs, initialRole, fo
   const { fits, rest } = useMemo(() => {
     const best = (c: CardData) => [...c.ratings].sort((p, q) => gainOrder(q, mode) - gainOrder(p, mode))[0];
     const list = cards.filter((c) => !shortlist || c.shortlist).map((c) => ({ c, r: (role ? c.ratings.find((x) => x.key === role) : best(c)) ?? null }));
-    const value = ({ c, r }: (typeof list)[number]): number | null => (young ? (c.age == null ? null : -c.age) : r && gainOrder(r, mode));
+    const value = ({ c, r }: (typeof list)[number]): number | null => (young ? (c.age == null ? null : -c.age) : r && sortScore(r, mode));
     const rank = (id: string) => { const i = fresh.findIndex((s) => s.id === id); return i < 0 ? fresh.length : i; };
     const ordered = [...list].sort((x, y) => rank(x.c.id) - rank(y.c.id) || order(value(y), value(x)));
     return { fits: ordered.filter((x) => x.r), rest: role ? [] : ordered.filter((x) => !x.r) };

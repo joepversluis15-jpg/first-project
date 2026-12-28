@@ -43,6 +43,8 @@ export const MODES: [Mode, string][] = [["samen", "Nu en later"], ["nu", "Nu"], 
 export const gain = (r: CardRating, mode: Mode) => (mode === "nu" ? r.gainNow : mode === "later" ? r.gainLater : r.starter ? r.verdict.diff : null);
 /** Een lege plek vullen gaat voor alles; onbekende groei komt onderaan. */
 export const gainOrder = (r: CardRating, mode: Mode) => gain(r, mode) ?? (mode === "later" && r.future == null ? -99 : 99);
+/** Waar de lijst op sorteert: het grote cijfer dat je ziet. De winst verschilt per positie, dus die geeft een volgorde die niet klopt met de scores. */
+export const sortScore = (r: Pick<CardRating, "now" | "future" | "total">, mode: Mode): number | null => (mode === "nu" ? r.now : mode === "later" ? r.future : r.total);
 export const gainColor = (d: number | null) => (d == null || Math.abs(d) < 0.3 ? "var(--text-secondary)" : d > 0 ? "var(--good)" : "var(--critical)");
 export const NEED_COLOR: Record<Tone, string> = { goed: "var(--good)", let: "var(--series-4)", slecht: "var(--critical)" };
 export type PlanIds = { out: number[]; in: string[] };
